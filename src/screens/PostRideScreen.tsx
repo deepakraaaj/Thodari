@@ -4,6 +4,7 @@ import { TripSummary } from '../components/trip/TripSummary';
 import { Icon } from '../components/ui/Icon';
 
 export function PostRideScreen() {
+  console.log('[PostRideScreen] Rendering');
   const navigate    = useNavigate();
   const activeRoom = useAppStore((s) => s.activeRoom);
 

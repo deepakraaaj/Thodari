@@ -76,9 +76,8 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
   if (IS_WEB) {
     // Use browser's native geolocation API on web
     if (!('geolocation' in navigator)) {
-      const err = new Error('Geolocation is not supported in this browser');
-      console.error('[GeoSync]', err.message);
-      throw err;
+      console.warn('[GeoSync] Geolocation not supported');
+      return;
     }
 
     console.log('[GeoSync] Starting browser watchPosition (will prompt for permission)...');
@@ -119,8 +118,8 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
       },
       {
         enableHighAccuracy: true,
-        timeout:            30_000, // Increased from 10s to 30s
-        maximumAge:         0, // Don't use cached position
+        timeout:            30_000,
+        maximumAge:         0,
       }
     );
 
@@ -130,14 +129,10 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
   }
 
   // Native platform — use Capacitor
-  try {
-    console.log('[GeoSync] Requesting native location permissions...');
-    await Geolocation.requestPermissions();
-    console.log('[GeoSync] Native location permissions granted');
-  } catch (err) {
-    console.error('[GeoSync] Failed to request permissions:', err);
-    throw err;
-  }
+  console.log('[GeoSync] Native platform detected, skipping permission request, will attempt watchPosition...');
+
+  // Don't request permissions - just try to watch position
+  // This will work if user has already granted permission, or fail gracefully if not
 
   const callback: WatchPositionCallback = (position, err) => {
     if (err) {
@@ -171,7 +166,8 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
     console.log('[GeoSync] Native watch position started with ID:', id);
   } catch (err) {
     console.error('[GeoSync] Failed to start watch position:', err);
-    throw err;
+    console.warn('[GeoSync] App will continue without location tracking');
+    // Don't throw - allow app to continue
   }
 }
 

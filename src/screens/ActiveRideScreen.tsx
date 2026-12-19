@@ -8,23 +8,37 @@ import { QuickReplyBar } from '../components/communication/QuickReplyBar';
 import { Icon } from '../components/ui/Icon';
 import { LiveGeoOverlay } from '../components/awareness/LiveGeoOverlay';
 import { useGroupRealtime } from '../hooks/useGroupRealtime';
-import { MapView } from '../components/map/MapView';
 import { useLocation as useRideLocation } from '../hooks/useLocation';
 import { LocationDebug } from '../components/debug/LocationDebug';
 import { useGroupState } from '../hooks/useGroupState';
 
 export function ActiveRideScreen() {
+  console.log('[ActiveRideScreen] Rendering');
   const navigate       = useNavigate();
   const activeRoom     = useAppStore((s) => s.activeRoom);
   const { riderCount, separatedCount, allTogether, members } = useGroupState();
   const [showSettings, setShowSettings] = useState(false);
   const [showDebug, setShowDebug] = useState(false);
-  const [detailPanelHeight, setDetailPanelHeight] = useState(0); // 0=hidden, 1=expanded
+  const [detailPanelHeight, setDetailPanelHeight] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const detailPanelRef = useRef<HTMLDivElement>(null);
   const detailStartYRef = useRef(0);
   const { stop, pause5Min } = useRideLocation();
 
+  console.log('[ActiveRideScreen] activeRoom:', activeRoom?.id);
   useGroupRealtime();
+
+  // Global error handler
+  useEffect(() => {
+    console.log('[ActiveRideScreen] Setting up error handler');
+    const handleError = (event: ErrorEvent) => {
+      console.error('[ActiveRideScreen] Caught error:', event.error?.message || event.message);
+      setError(`Error: ${event.message}`);
+    };
+
+    window.addEventListener('error', handleError);
+    return () => window.removeEventListener('error', handleError);
+  }, []);
 
   // Swipe gesture handler for detail panel
   const handleDetailPanelTouchStart = (e: React.TouchEvent) => {
@@ -60,13 +74,23 @@ export function ActiveRideScreen() {
     return null;
   }
 
+  if (error) {
+    return (
+      <div className="screen" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '20px', padding: '20px', color: '#fff' }}>
+        <div style={{ fontSize: '18px', fontWeight: 'bold' }}>Error Loading Ride Screen</div>
+        <div style={{ fontSize: '14px', color: '#aaa', textAlign: 'center' }}>{error}</div>
+        <button onClick={() => { setError(null); location.reload(); }} style={{ padding: '10px 20px', background: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+          Reload
+        </button>
+      </div>
+    );
+  }
+
   const statusText = allTogether ? `${riderCount} Together` : `${separatedCount}/${riderCount} Separated`;
   const statusColor = allTogether ? '#10b981' : '#ef4444';
 
   return (
-    <div className="screen active-ride-screen">
-      <MapView />
-
+    <div className="screen active-ride-screen" style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
       {/* TOP STATUS BAR (Minimal) */}
       <div className="status-bar-mobile" style={{ background: allTogether ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.15)', borderColor: statusColor }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
