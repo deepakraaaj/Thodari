@@ -12,7 +12,7 @@ export function RideSetupScreen() {
   const user         = useAppStore((s) => s.user);
   const setRideSetup = useAppStore((s) => s.setRideSetup);
   const setPrivacyMode = useAppStore((s) => s.setPrivacyMode);
-  const setAlertPreference = useAppStore((s) => s.setAlertPreference);
+  const alertPreference = useAppStore((s) => s.alertPreference);
   const [destination, setDestination] = useState<{ name: string; lat: number | null; lng: number | null }>({
     name: '',
     lat: null,
@@ -33,13 +33,12 @@ export function RideSetupScreen() {
   const handleLaunch = () => {
     setRideSetup({
       privacyMode:     'full',
-      alertPreference: 'haptic',
+      alertPreference, // keep the rider's saved choice (set in Quick Settings)
       destinationLat:  destination.lat,
       destinationLng:  destination.lng,
       destinationName: destination.name.trim() || null,
     });
     setPrivacyMode('full');
-    setAlertPreference('haptic');
     navigate('/active-ride');
   };
 

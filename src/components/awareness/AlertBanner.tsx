@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useGroupState } from '../../hooks/useGroupState';
 import { useHaptics } from '../../hooks/useHaptics';
 import { speak } from '../../services/voiceControl';
@@ -10,15 +10,24 @@ export function AlertBanner() {
   const { fire }         = useHaptics();
   const alertPreference  = useAppStore((s) => s.alertPreference);
   const isAlertsMuted    = useAppStore((s) => s.isAlertsMuted);
+  const prevCount        = useRef(0);
 
+  // Alert when someone new separates; confirm once everyone is back together.
   useEffect(() => {
-    if (allTogether || isAlertsMuted || separatedMembers.length === 0) return;
+    const count = separatedMembers.length;
+    const prev = prevCount.current;
+    prevCount.current = count;
+    if (isAlertsMuted || count === prev) return;
 
-    fire('separated');
-
-    if (alertPreference === 'voice') {
-      const names = separatedMembers.map((m) => m.displayName).join(', ');
-      speak(`Alert: ${names} ${separatedMembers.length === 1 ? 'is' : 'are'} separated from the group.`);
+    if (count > prev) {
+      fire('separated');
+      if (alertPreference === 'voice') {
+        const names = separatedMembers.map((m) => m.displayName).join(', ');
+        speak(`Alert: ${names} ${count === 1 ? 'is' : 'are'} separated from the group.`);
+      }
+    } else if (count === 0) {
+      fire('allGood');
+      if (alertPreference === 'voice') speak('Everyone is back together.');
     }
   }, [separatedMembers.length]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -7,6 +7,9 @@ import { AlertPreferenceToggle } from '../components/quicksettings/AlertPreferen
 import { QuickReplyBar } from '../components/communication/QuickReplyBar';
 import { Icon } from '../components/ui/Icon';
 import { LiveGeoOverlay } from '../components/awareness/LiveGeoOverlay';
+import { AlertBanner } from '../components/awareness/AlertBanner';
+import { MapView } from '../components/map/MapView';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useGroupRealtime } from '../hooks/useGroupRealtime';
 import { useLocation as useRideLocation } from '../hooks/useLocation';
 import { LocationDebug } from '../components/debug/LocationDebug';
@@ -91,6 +94,13 @@ export function ActiveRideScreen() {
 
   return (
     <div className="screen active-ride-screen" style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+      {/* MAP (own stacking context so Leaflet's panes stay under the overlays) */}
+      <div className="map-layer">
+        <ErrorBoundary fallback={<div className="map-fallback">Map unavailable — tracking continues</div>}>
+          <MapView />
+        </ErrorBoundary>
+      </div>
+
       {/* TOP STATUS BAR (Minimal) */}
       <div className="status-bar-mobile" style={{ background: allTogether ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.15)', borderColor: statusColor }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
@@ -106,6 +116,11 @@ export function ActiveRideScreen() {
         >
           🐛
         </button>
+      </div>
+
+      {/* SEPARATION ALERTS (haptic / voice per alert preference, banner below status bar) */}
+      <div className="alert-slot">
+        <AlertBanner />
       </div>
 
       {/* BOTTOM SHEET - RIDERS DETAIL (Swipe to expand) */}
@@ -177,6 +192,39 @@ export function ActiveRideScreen() {
           background: #000;
           overflow: hidden;
           position: relative;
+        }
+
+        .map-layer {
+          position: absolute;
+          inset: 0;
+          z-index: 0;
+        }
+
+        .map-fallback {
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #888;
+          font-size: 14px;
+        }
+
+        .alert-slot {
+          position: absolute;
+          top: calc(max(12px, env(safe-area-inset-top, 12px)) + 48px);
+          left: 12px;
+          right: 12px;
+          z-index: 100;
+          display: flex;
+          justify-content: center;
+          pointer-events: none;
+        }
+
+        .alert-slot .alert-banner {
+          margin-top: 0;
+          background: rgba(24, 24, 27, 0.92);
+          backdrop-filter: blur(8px);
+          color: #fff;
         }
 
         /* TOP STATUS BAR (Mobile-optimized) */

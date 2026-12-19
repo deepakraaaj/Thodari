@@ -2,6 +2,8 @@ import React, { ReactNode } from 'react';
 
 interface Props {
   children: ReactNode;
+  /** Shown instead of the full-screen error page, e.g. to contain a map crash. */
+  fallback?: ReactNode;
 }
 
 interface State {
@@ -26,6 +28,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       return (
         <div style={{
           display: 'flex',

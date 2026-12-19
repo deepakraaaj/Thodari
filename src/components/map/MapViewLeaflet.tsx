@@ -26,7 +26,7 @@ export function MapViewLeaflet({ initialLat = 20.5937, initialLng = 78.9629, ini
       const map = L.map(containerRef.current, {
         center: [initialLat, initialLng],
         zoom: initialZoom,
-        zoomControl: true,
+        zoomControl: false, // pinch to zoom; buttons would sit under the status bar
         scrollWheelZoom: true,
       });
 
@@ -104,13 +104,21 @@ export function MapViewLeaflet({ initialLat = 20.5937, initialLng = 78.9629, ini
     });
   }, [groupState?.members, user?.id]);
 
-  // Auto-fit to show all members
+  // Auto-fit when someone joins or moves out of view
+  const lastCountRef = useRef(0);
   useEffect(() => {
-    if (!mapRef.current || !groupState || groupState.members.length === 0) return;
+    const map = mapRef.current;
+    if (!map || !groupState || groupState.members.length === 0) return;
 
-    const bounds = L.latLngBounds(groupState.members.map((m) => [m.lat, m.lng]));
-    mapRef.current.fitBounds(bounds, { padding: [60, 60] });
-  }, [groupState?.members.length]);
+    const points = groupState.members.map((m) => L.latLng(m.lat, m.lng));
+    const view = map.getBounds().pad(-0.1); // keep members off the screen edges
+    const countChanged = points.length !== lastCountRef.current;
+    lastCountRef.current = points.length;
+
+    if (countChanged || points.some((p) => !view.contains(p))) {
+      map.fitBounds(L.latLngBounds(points), { padding: [80, 80], maxZoom: 17 });
+    }
+  }, [groupState?.members]);
 
   return (
     <div

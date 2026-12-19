@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useAppStore } from '../../stores/appStore';
 import { triggerHaptic } from '../../services/hapticFeedback';
 import { Icon } from '../ui/Icon';
+import { AlertPreferenceToggle } from './AlertPreferenceToggle';
 
 interface Props {
   onClose: () => void;
@@ -87,6 +88,8 @@ export function QuickSettingsPanel({ onClose, onPause, onStop }: Props) {
             </button>
           </div>
         </section>
+
+        <AlertPreferenceToggle />
 
         <section className="qs-section danger-section">
           <button className="btn-primary btn-xl btn-danger-style" onClick={handleStop}>
