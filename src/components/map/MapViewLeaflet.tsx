@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useAppStore } from '../../stores/appStore';
@@ -32,6 +32,15 @@ const ME_ICON = L.divIcon({
   iconAnchor: [13, 13],
 });
 
+/** The wake-up stop: a dark pin, distinct from rider pins. */
+export const DEST_ICON = L.divIcon({
+  html: '<div class="gt-dest"><div class="gt-dest-body"></div><div class="gt-dest-dot"></div></div>',
+  className: '',
+  iconSize: [40, 48],
+  iconAnchor: [20, 46],
+});
+export const RING_STYLE: L.CircleMarkerOptions = { color: '#0FA56E', weight: 2.5, opacity: 0.9, fillColor: '#0FA56E', fillOpacity: 0.12, dashArray: '6 6' };
+
 interface Props {
   /** Bump to re-frame the whole group and resume following. */
   recenterSignal?: number;
@@ -39,9 +48,11 @@ interface Props {
   onMemberTap?: (userId: string) => void;
   /** Pixels from the top covered by overlays (status chip, alert card): keep pins below it. */
   topInset?: number;
+  /** Keep the wake-up stop in view along with me (solo trip screen). */
+  frameDestination?: boolean;
 }
 
-export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap, topInset = 0 }: Props) {
+export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap, topInset = 0, frameDestination = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersRef = useRef<Map<string, { marker: L.Marker; key: string }>>(new Map());
@@ -54,6 +65,9 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
   const groupState = useAppStore((s) => s.groupState);
   const myPosition = useAppStore((s) => s.myPosition);
   const userId = useAppStore((s) => s.user?.id);
+  const destination = useAppStore((s) => s.destination);
+  const destRef = useRef<{ pin: L.Marker; ring: L.Circle } | null>(null);
+  const [sizeTick, setSizeTick] = useState(0); // bumps when the map box resizes, to re-frame
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -62,6 +76,8 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
       zoom: 5,
       zoomControl: false,
       attributionControl: true,
+      // Draw circles on a canvas: Android WebView sometimes shows SVG shapes stretched after a zoom animation
+      preferCanvas: true,
     });
     L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(map);
     map.attributionControl.setPrefix(false);
@@ -79,9 +95,12 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
 
     mapRef.current = map;
     const t = setTimeout(() => map.invalidateSize(), 100);
+    const ro = new ResizeObserver(() => { map.invalidateSize({ pan: false }); setSizeTick((n) => n + 1); });
+    ro.observe(containerRef.current);
     const markers = markersRef.current;
     return () => {
       clearTimeout(t);
+      ro.disconnect();
       el.removeEventListener('touchstart', onTouch);
       map.remove();
       mapRef.current = null;
@@ -134,15 +153,46 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
     else markersRef.current.set(userId, { marker: L.marker(pos, { icon: ME_ICON, zIndexOffset: 1000, keyboard: false }).addTo(map), key: 'me' });
   }, [myPosition, userId]);
 
+  // Wake-up stop: pin plus the circle where the alarm rings
+  const dLat = destination?.lat, dLng = destination?.lng, dRadius = destination?.alertM;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    destRef.current?.pin.remove();
+    destRef.current?.ring.remove();
+    destRef.current = null;
+    if (dLat === undefined || dLng === undefined || dRadius === undefined) return;
+    const at = L.latLng(dLat, dLng);
+    destRef.current = {
+      ring: L.circle(at, { ...RING_STYLE, radius: dRadius, interactive: false }).addTo(map),
+      pin: L.marker(at, { icon: DEST_ICON, keyboard: false, interactive: false, zIndexOffset: 500 }).addTo(map),
+    };
+  }, [dLat, dLng, dRadius]);
+
   // Keep the group framed while following
   const lastCountRef = useRef(0);
+  const framedRef = useRef(false);
   const lastSignalRef = useRef(recenterSignal);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const pts = (members ?? []).map((m) => L.latLng(m.lat, m.lng));
     if (pts.length === 0 && myPosition) pts.push(L.latLng(myPosition.lat, myPosition.lng));
+    // The whole alarm circle, not just the pin, so it's clear where it will ring
+    if (frameDestination && dLat !== undefined && dLng !== undefined && dRadius !== undefined) {
+      const ring = L.latLng(dLat, dLng).toBounds(dRadius * 2);
+      pts.push(ring.getNorthWest(), ring.getSouthEast());
+    }
     if (pts.length === 0) return;
+
+    // The usable area is what's left between the top overlays and the bottom dock
+    const top = Math.max(110, topInset + 40);
+    const bottom = 210;
+    const size = map.getSize();
+    // Not laid out yet (or too small to frame into): fitting bounds into negative space gives
+    // Leaflet an infinite zoom and its tile loop never ends, freezing the app. Wait for a real
+    // size (sizeTick re-runs this) without using up the pending re-frame.
+    if (size.x < 200 || size.y - top - bottom - 40 < 80) return;
 
     const recenter = recenterSignal !== lastSignalRef.current;
     lastSignalRef.current = recenterSignal;
@@ -154,23 +204,20 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
 
     const countChanged = pts.length !== lastCountRef.current;
     lastCountRef.current = pts.length;
-    // The usable area is what's left between the top overlays and the bottom dock
-    const top = Math.max(110, topInset + 40);
-    const bottom = 210;
-    const size = map.getSize();
     const hidden = (p: L.LatLng) => {
       const px = map.latLngToContainerPoint(p);
       return px.x < 40 || px.x > size.x - 40 || px.y < top || px.y > size.y - bottom;
     };
-    if (recenter || countChanged || pts.some(hidden)) {
-      map.flyToBounds(L.latLngBounds(pts), {
-        paddingTopLeft: [60, top + 20],
-        paddingBottomRight: [60, bottom + 20],
-        maxZoom: 17,
-        duration: countChanged && lastCountRef.current <= 1 ? 0.01 : 0.8,
-      });
+    const padding = { paddingTopLeft: [60, top + 20] as L.PointTuple, paddingBottomRight: [60, bottom + 20] as L.PointTuple, maxZoom: 17 };
+    if (!framedRef.current) {
+      // First framing: jump straight there. A fly animation here can be cut short by the map
+      // re-measuring itself while the screen settles, leaving it zoomed out on the whole country.
+      map.fitBounds(L.latLngBounds(pts), { ...padding, animate: false });
+      framedRef.current = true;
+    } else if (recenter || countChanged || pts.some(hidden)) {
+      map.flyToBounds(L.latLngBounds(pts), { ...padding, duration: 0.8 });
     }
-  }, [members, myPosition, recenterSignal, topInset]);
+  }, [members, myPosition, recenterSignal, topInset, frameDestination, dLat, dLng, dRadius, sizeTick]);
 
   return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
 }

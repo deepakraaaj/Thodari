@@ -21,6 +21,8 @@ Thodari is for groups on the move: bike rides, treks, road trips in more than on
 - **Alerts that say where.** When someone drifts too far from the nearest rider, everyone hears who it is, the street they are on, how far away they are and which direction. It works with the phone locked.
 - **One tap to reach them.** "Navigate to Asha" opens directions to where they are standing right now.
 - **Hold to talk.** Send a quick voice note to the whole group without typing.
+- **Invite by link.** Share a link on WhatsApp. Friends with Thodari land straight in the ride; friends without it get a page to download the app.
+- **Wake me near my stop.** Pin any place and pick when to ring (500 m to 10 km, or your own). A loud alarm goes off before you arrive, over the lock screen, with no mobile data needed. Slide to stop. Save regular stops like Home or Office to start with one tap. Made for night buses and trains, alone or in a group ride.
 - **Works in your pocket.** Location keeps sharing with the screen off, and the app saves battery when the group is calm.
 - **Comes back after a restart.** If the phone closes the app mid-ride, opening it puts you straight back in the ride.
 
@@ -107,5 +109,6 @@ More detail on phone builds is in [RUN.md](RUN.md).
 ## Roadmap
 
 - Own map tiles and place names on the same Cloudflare account, for heavy use
+- Night map for evening rides, and an option to keep the screen on when the phone is on a handlebar mount
 - Play Store release
 - iOS build and TestFlight

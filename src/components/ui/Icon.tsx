@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties } from 'react';
 import {
-  ArrowLeft, ArrowRight, Backpack, Bell, Broadcast, CaretDown, CaretRight, CaretUp,
+  Alarm, ArrowLeft, BookmarkSimple, ArrowRight, Backpack, Bell, Broadcast, CaretDown, CaretRight, CaretUp,
   Car, Check, CheckCircle, ClockCounterClockwise, Compass, Copy, Crosshair, Eye,
   FlagCheckered, FlowerLotus, GasPump, GearSix, Hand, Info, Key, Lightning,
   Lock, MagnifyingGlass, MapPin, MapTrifold, Microphone, Motorcycle, Mountains,
@@ -37,6 +37,8 @@ const ICONS = {
   timer: Timer,
   zap: Lightning,
   bell: Bell,
+  alarm: Alarm,
+  bookmark: BookmarkSimple,
   // people & places
   user: User,
   users: Users,

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { formatDistance } from '../../utils/math';
 import { useAppStore } from '../../stores/appStore';
 import { triggerHaptic } from '../../services/hapticFeedback';
 import { Icon, type IconName } from '../ui/Icon';
@@ -23,6 +25,9 @@ export function RideSettingsSheet({ onClose, onPause, onResume, onEnd }: Props) 
   const setAlertPreference = useAppStore((s) => s.setAlertPreference);
   const isPaused = useAppStore((s) => s.isPaused);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const destination = useAppStore((s) => s.destination);
+  const setDestination = useAppStore((s) => s.setDestination);
+  const navigate = useNavigate();
 
   const pick = (mode: AlertPreference) => {
     setAlertPreference(mode);
@@ -66,6 +71,22 @@ export function RideSettingsSheet({ onClose, onPause, onResume, onEnd }: Props) 
         </span>
         <Icon name="chevron-right" size={18} color="#B9C3BE" />
       </button>
+
+      <button className="gt-tile" style={{ marginTop: 10 }} onClick={() => navigate('/destination?from=ride')}>
+        <span className="gt-tile-icon" style={{ background: 'var(--gt-sun-soft)', color: 'var(--gt-sun-d)' }}><Icon name="alarm" size={24} weight="duotone" /></span>
+        <span style={{ flex: 1 }}>
+          <span className="gt-tile-title" style={{ display: 'block' }}>{destination ? 'Change wake-up stop' : 'Wake me near my stop'}</span>
+          <span className="gt-tile-desc" style={{ display: 'block' }}>
+            {destination ? `Rings ${formatDistance(destination.alertM)} before ${destination.name ?? 'your stop'}` : 'An alarm before you arrive. Works offline.'}
+          </span>
+        </span>
+        <Icon name="chevron-right" size={18} color="#B9C3BE" />
+      </button>
+      {destination && (
+        <button className="gt-btn gt-btn--ghost" style={{ marginTop: 6 }} onClick={() => setDestination(null)}>
+          <Icon name="x" size={18} /> Remove wake-up alarm
+        </button>
+      )}
 
       <button className="gt-btn gt-btn--ghost" style={{ marginTop: 18, color: 'var(--gt-warn-d)' }} onClick={() => setConfirmEnd(true)}>
         <Icon name="flag" size={20} /> End ride

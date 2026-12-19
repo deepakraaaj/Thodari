@@ -1,0 +1,150 @@
+package com.thodari.app;
+
+import android.app.Activity;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+
+/**
+ * "Wake me near my stop": rings like an alarm clock (alarm volume, loops, keeps
+ * vibrating) and shows a full-screen notification over the lock screen until
+ * the traveller taps "I'm awake". Runs entirely on the phone, no network.
+ */
+public final class ArrivalAlarm {
+    static final String CHANNEL = "arrival_alarm";
+    static final int NOTIFICATION_ID = 7310;
+    static final String EXTRA_ALARM = "thodari_alarm";
+    private static final long[] PATTERN = { 0, 800, 600 };
+
+    private static MediaPlayer player;
+    /** The app screen, so stopping from anywhere (incl. the notification) puts it back behind the lock. */
+    private static java.lang.ref.WeakReference<Activity> screen = new java.lang.ref.WeakReference<>(null);
+    private static Vibrator vibrator;
+    private static boolean ringing;
+
+    private ArrivalAlarm() {}
+
+    static boolean isRinging() { return ringing; }
+
+    static synchronized void start(Context ctx, String title, String body) {
+        Context app = ctx.getApplicationContext();
+        stopSound();
+        ringing = true;
+
+        Uri tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (tone == null) tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        try {
+            player = new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
+            player.setDataSource(app, tone);
+            player.setLooping(true);
+            player.prepare();
+            player.start();
+        } catch (Exception e) {
+            player = null; // no tone available: vibration and the notification still wake them
+        }
+
+        vibrator = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(PATTERN, 0),
+                    new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+            } else {
+                vibrator.vibrate(PATTERN, 0);
+            }
+        }
+
+        showNotification(app, title, body);
+    }
+
+    static void attach(Activity activity) { screen = new java.lang.ref.WeakReference<>(activity); }
+
+    static synchronized void stop(Context ctx) {
+        ringing = false;
+        stopSound();
+        Activity a = screen.get();
+        if (a != null) a.runOnUiThread(() -> applyLockScreenFlags(a, false));
+        NotificationManagerCompat.from(ctx.getApplicationContext()).cancel(NOTIFICATION_ID);
+    }
+
+    private static void stopSound() {
+        if (player != null) {
+            try { player.stop(); } catch (IllegalStateException ignored) {}
+            player.release();
+            player = null;
+        }
+        if (vibrator != null) {
+            vibrator.cancel();
+            vibrator = null;
+        }
+    }
+
+    private static void showNotification(Context app, String title, String body) {
+        NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL, "Wake-up alarm", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("Rings when you're close to your stop");
+            channel.setSound(null, null);    // the alarm tone plays separately, at alarm volume
+            channel.enableVibration(false);
+            channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(channel);
+        }
+
+        Intent open = new Intent(app, MainActivity.class)
+            .putExtra(EXTRA_ALARM, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent full = PendingIntent.getActivity(app, 1, open,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent awake = PendingIntent.getBroadcast(app, 2, new Intent(app, StopReceiver.class),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(app.getApplicationInfo().icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setContentIntent(full)
+            .setFullScreenIntent(full, true)
+            .addAction(0, "I'm awake", awake);
+        try {
+            NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, b.build());
+        } catch (SecurityException ignored) {
+            // notifications declined: the tone and vibration still play
+        }
+    }
+
+    /** Lets the app appear over the lock screen and light it up only while ringing. */
+    static void applyLockScreenFlags(Activity activity, boolean show) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            activity.setShowWhenLocked(show);
+            activity.setTurnScreenOn(show);
+        }
+    }
+
+    /** The notification's "I'm awake" button. */
+    public static class StopReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            stop(context);
+        }
+    }
+}

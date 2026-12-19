@@ -9,6 +9,9 @@ import { JoinRoomScreen } from './screens/JoinRoomScreen';
 import { CreateRoomScreen } from './screens/CreateRoomScreen';
 import { ActiveRideScreen } from './screens/ActiveRideScreen';
 import { PostRideScreen } from './screens/PostRideScreen';
+import { DestinationScreen } from './screens/DestinationScreen';
+import { TripScreen } from './screens/TripScreen';
+import { WakeOverlay } from './components/trip/WakeOverlay';
 
 /** Screens that need a profile send first-timers through onboarding (keeping any invite code). */
 function NeedsUser({ children }: { children: ReactNode }) {
@@ -52,8 +55,11 @@ export function App() {
         <Route path="/create" element={<NeedsUser><CreateRoomScreen /></NeedsUser>} />
         <Route path="/active-ride" element={<NeedsUser><ActiveRideScreen /></NeedsUser>} />
         <Route path="/post-ride" element={<PostRideScreen />} />
+        <Route path="/destination" element={<NeedsUser><DestinationScreen /></NeedsUser>} />
+        <Route path="/trip" element={<NeedsUser><TripScreen /></NeedsUser>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <WakeOverlay />
     </div>
   );
 }

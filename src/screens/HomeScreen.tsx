@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAppStore } from '../stores/appStore';
+import { useAppStore, type SavedPlace } from '../stores/appStore';
 import { getRoom } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
@@ -28,6 +28,8 @@ export function HomeScreen() {
   const roomList = useAppStore((s) => s.roomList);
   const setRoomList = useAppStore((s) => s.setRoomList);
   const setUser = useAppStore((s) => s.setUser);
+  const savedPlaces = useAppStore((s) => s.savedPlaces);
+  const setDestination = useAppStore((s) => s.setDestination);
 
   const [opening, setOpening] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -38,6 +40,8 @@ export function HomeScreen() {
     if (!user) { navigate('/welcome' + window.location.search, { replace: true }); return; }
     // A ride that was never ended (app closed or killed): put the rider back in it
     if (useAppStore.getState().activeRoom) { navigate('/active-ride', { replace: true }); return; }
+    // Same for a wake-up alarm that's still set
+    if (useAppStore.getState().destination) { navigate('/trip', { replace: true }); return; }
     // Invite link (?join=CODE): go straight to joining.
     const invite = new URLSearchParams(window.location.search).get('join');
     if (invite) navigate(`/join?code=${encodeURIComponent(invite)}`, { replace: true });
@@ -82,6 +86,12 @@ export function HomeScreen() {
     setProfileOpen(false);
   };
 
+  // One tap at the bus stand: the alarm starts for a saved stop. Distance is measured on the first fix.
+  const wakeNear = (p: SavedPlace) => {
+    setDestination({ lat: p.lat, lng: p.lng, name: p.label, alertM: p.alertM, startM: null, rang: false });
+    navigate('/trip');
+  };
+
   const first = user.display_name.split(' ')[0];
   const last = roomList[0];
 
@@ -107,6 +117,23 @@ export function HomeScreen() {
         <button className="gt-btn gt-btn--secondary" onClick={() => navigate('/join')}>
           <Icon name="key" size={20} /> Join with code
         </button>
+        <button className="gt-tile home-wake" onClick={() => navigate('/destination')}>
+          <span className="gt-tile-icon" style={{ background: 'var(--gt-sun-soft)', color: 'var(--gt-sun-d)' }}><Icon name="alarm" size={24} weight="duotone" /></span>
+          <span style={{ flex: 1 }}>
+            <span className="gt-tile-title" style={{ display: 'block' }}>Wake me near my stop</span>
+            <span className="gt-tile-desc" style={{ display: 'block' }}>For night buses and trains. Works offline.</span>
+          </span>
+          <Icon name="chevron-right" size={18} color="#B9C3BE" />
+        </button>
+        {savedPlaces.length > 0 && (
+          <div className="home-places" aria-label="Wake me near a saved place">
+            {savedPlaces.map((p) => (
+              <button key={p.id} className="home-place" onClick={() => wakeNear(p)}>
+                <Icon name="bookmark" size={14} weight="fill" /> {p.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {roomList.length > 0 ? (
@@ -162,6 +189,12 @@ export function HomeScreen() {
         .home-halo { width: 140px; height: 140px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
           background: radial-gradient(circle at 50% 42%, #fff 0%, var(--gt-em-soft) 68%, transparent 70%); }
         .home-actions { display: flex; flex-direction: column; gap: 14px; }
+        .home-places { display: flex; gap: 8px; overflow-x: auto; margin: -4px -20px 0; padding: 0 20px 2px; scrollbar-width: none; }
+        .home-places::-webkit-scrollbar { display: none; }
+        .home-place { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 99px; background: #fff;
+          box-shadow: inset 0 0 0 2px var(--gt-line); font-weight: 900; font-size: 14.5px; white-space: nowrap; transition: transform .1s; }
+        .home-place:active { transform: scale(.95); }
+        .home-place svg { color: var(--gt-sun-d); }
         .home-crews { display: flex; flex-direction: column; gap: 10px; }
         .home-crew { display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-align: left; transition: transform .1s; }
         .home-crew:active { transform: scale(.98); }

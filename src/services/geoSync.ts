@@ -15,6 +15,7 @@ import { haversineMeters, secondsSince } from '../utils/math';
 import { filterFix, newFilterState, type FilterState } from '../utils/locationFilter';
 import { broadcastLocation, msSinceLastSync } from './locationBroadcast';
 import { RidePermissions } from './ridePermissions';
+import { checkArrival } from './arrival';
 import { useAppStore } from '../stores/appStore';
 import type { RawPosition, GroupSettings, PrivacyMode } from '../types';
 import {
@@ -32,7 +33,8 @@ type OnPositionUpdate = (pos: RawPosition) => void;
 type OnSyncFired     = (pos: RawPosition) => void;
 
 interface GeoSyncConfig {
-  roomId:   string;
+  /** null = solo trip (wake-up alarm only): nothing is sent anywhere, works offline. */
+  roomId:   string | null;
   settings: GroupSettings;
   privacy:  PrivacyMode;
   onPositionUpdate: OnPositionUpdate;
@@ -89,7 +91,7 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
 
   // Time-based sync even when no new fix arrives (stationary, or OS batching
   // fixes): keeps me "online" for others and fetches their positions.
-  _syncState.heartbeat = setInterval(heartbeat, HEARTBEAT_TICK_MS);
+  if (config.roomId) _syncState.heartbeat = setInterval(heartbeat, HEARTBEAT_TICK_MS);
 
   if (IS_WEB) {
     // Use browser's native geolocation API on web
@@ -160,11 +162,14 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
 
     const id = await BackgroundGeolocation.addWatcher(
       {
-        backgroundTitle:   'Thodari is sharing your location',
-        backgroundMessage: 'Your group can see you. Stop the ride to end sharing.',
+        backgroundTitle:   config.roomId ? 'Thodari is sharing your location' : 'Thodari is watching for your stop',
+        backgroundMessage: config.roomId
+          ? 'Your group can see you. Stop the ride to end sharing.'
+          : 'An alarm rings before you arrive. Works without mobile data.',
         requestPermissions: true,
         stale: false,
-        distanceFilter: 0, // let the JS sync threshold decide what to send
+        // Ride: let the JS sync threshold decide what to send. Solo: a fix every ~25 m is plenty.
+        distanceFilter: config.roomId ? 0 : 25,
       },
       (location, err) => {
         if (err) {
@@ -251,6 +256,9 @@ function handlePositionUpdate(raw: RawPosition): void {
 
   // Always update local UI state regardless of sync threshold
   _config.onPositionUpdate(pos);
+  checkArrival(pos);
+
+  if (!_config.roomId) return; // solo trip: nothing to share
 
   if (_syncState.isPaused) {
     return;
@@ -308,7 +316,7 @@ function fireSync(pos: RawPosition): void {
 
   _config.onSyncFired(pos);
 
-  broadcastLocation(_config.roomId, pos);
+  if (_config.roomId) broadcastLocation(_config.roomId, pos);
 }
 
 /**
@@ -325,7 +333,7 @@ function canRelax(): boolean {
 }
 
 function heartbeat(): void {
-  if (!_config) return;
+  if (!_config?.roomId) return;
   const stationary = canRelax();
   let dueMs = _config.settings.syncThresholdSeconds * 1000 * (stationary ? STATIONARY_POLL_MULTIPLIER : 1);
   // On screen the rider is watching (and the display costs far more than a request):

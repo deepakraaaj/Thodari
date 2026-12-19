@@ -91,6 +91,33 @@ public class RidePermissionsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getSystemInsets(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("top", MainActivity.insetTop);
+        ret.put("bottom", MainActivity.insetBottom);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void startAlarm(PluginCall call) {
+        ArrivalAlarm.start(getContext(), call.getString("title", "Wake up"), call.getString("body", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopAlarm(PluginCall call) {
+        ArrivalAlarm.stop(getContext()); // also puts the app back behind the lock screen
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void isAlarmRinging(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("ringing", ArrivalAlarm.isRinging());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void ensureLocationOn(PluginCall call) {
         if (isLocationOn()) {
             resolve(call, true);

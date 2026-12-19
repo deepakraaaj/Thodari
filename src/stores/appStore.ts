@@ -37,6 +37,25 @@ export interface RideSummary {
   alerts: number;
 }
 
+/** "Wake me near my stop": a pinned place and how early to ring. Works offline once set. */
+export interface Destination {
+  lat: number;
+  lng: number;
+  name: string | null;   // looked up once while online; null offline
+  alertM: number;        // ring when this close
+  startM: number | null; // distance when the trip started, for the progress bar
+  rang: boolean;
+}
+
+/** A regular stop (Home, Office…) for one-tap wake-up alarms. */
+export interface SavedPlace {
+  id: string;
+  label: string;
+  lat: number;
+  lng: number;
+  alertM: number;
+}
+
 interface AppState {
   // Auth
   user: AppUser | null;
@@ -56,6 +75,10 @@ interface AppState {
 
   // Ride setup
   rideSetup: RideSetup;
+
+  // Wake-up alarm (solo trip or inside a ride)
+  destination: Destination | null;
+  savedPlaces: SavedPlace[];
 
   // Trip
   activeTrip: ActiveTrip | null;
@@ -109,6 +132,9 @@ interface AppState {
   setDefaultContext: (ctx: GroupContext) => void;
   setLastRide: (ride: RideSummary | null) => void;
   setRideStats: (stats: RideStats | null) => void;
+  setDestination: (d: Destination | null) => void;
+  savePlace: (p: SavedPlace) => void;
+  removePlace: (id: string) => void;
 
   // Reset on leave
   resetRideState: () => void;
@@ -142,6 +168,8 @@ export const useAppStore = create<AppState>()(
       defaultContext:     'biker',
       lastRide:           null,
       rideStats:          null,
+      destination:        null,
+      savedPlaces:        [],
 
       setUser:           (user) => set({ user }),
       setAuthLoading:    (v)    => set({ isAuthLoading: v }),
@@ -177,6 +205,9 @@ export const useAppStore = create<AppState>()(
       setDefaultContext:   (ctx)  => set({ defaultContext: ctx }),
       setLastRide:         (ride) => set({ lastRide: ride }),
       setRideStats:        (stats) => set({ rideStats: stats }),
+      setDestination:      (d)     => set({ destination: d }),
+      savePlace:   (p)  => set((s) => ({ savedPlaces: [p, ...s.savedPlaces.filter((x) => x.label.toLowerCase() !== p.label.toLowerCase())].slice(0, 10) })),
+      removePlace: (id) => set((s) => ({ savedPlaces: s.savedPlaces.filter((x) => x.id !== id) })),
 
       resetRideState: () =>
         set({
@@ -203,6 +234,8 @@ export const useAppStore = create<AppState>()(
         // Survive the OS killing the app mid-ride: reopening goes straight back in
         activeRoom: state.activeRoom,
         rideStats: state.rideStats,
+        destination: state.destination,
+        savedPlaces: state.savedPlaces,
       }),
     }
   )

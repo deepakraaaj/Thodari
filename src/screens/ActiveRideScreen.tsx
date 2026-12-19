@@ -26,6 +26,7 @@ export function ActiveRideScreen() {
   const myPosition = useAppStore((s) => s.myPosition);
   const isPaused = useAppStore((s) => s.isPaused);
   const setLastRide = useAppStore((s) => s.setLastRide);
+  const destination = useAppStore((s) => s.destination);
   const { members } = useGroupState();
   const { stop, pause5Min, resume } = useRideLocation();
   const finishStats = useRideStats();
@@ -95,6 +96,13 @@ export function ActiveRideScreen() {
         <SeparationAlert />
       </div>
 
+      {destination && !destination.rang && (
+        <button className="ride-wake" onClick={() => setSheet('settings')}>
+          <Icon name="alarm" size={16} weight="fill" />
+          {myPosition ? `${formatDistance(haversineMeters(myPosition.lat, myPosition.lng, destination.lat, destination.lng))} to your stop` : 'Wake-up alarm on'}
+        </button>
+      )}
+
       <div className="ride-dock">
         <button className="ride-riders" onClick={() => setSheet('riders')} aria-label="See all riders">
           <AvatarStack people={people} size={30} max={3} />
@@ -140,6 +148,9 @@ export function ActiveRideScreen() {
         .ride-riders-count { font-weight: 900; font-size: 15px; }
         .ride-recenter { justify-self: end; margin-bottom: 22px; }
         .ride-recenter--on { color: var(--gt-mute); }
+        .ride-wake { position: absolute; z-index: 10; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 132px); display: inline-flex; align-items: center; gap: 6px;
+          padding: 8px 14px; border-radius: 99px; background: var(--gt-ink); color: #fff; font-weight: 900; font-size: 13.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(17,32,26,.22); }
+        .ride-wake svg { color: var(--gt-sun); }
         .ride .ptt-label { background: rgba(255,255,255,.92); padding: 3px 10px; border-radius: 99px; }
       `}</style>
     </div>
