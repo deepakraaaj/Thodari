@@ -14,6 +14,8 @@ import type { BackgroundGeolocationPlugin } from '@capacitor-community/backgroun
 import { haversineMeters, secondsSince } from '../utils/math';
 import { filterFix, newFilterState, type FilterState } from '../utils/locationFilter';
 import { broadcastLocation, msSinceLastSync } from './locationBroadcast';
+import { RidePermissions } from './ridePermissions';
+import { useAppStore } from '../stores/appStore';
 import type { RawPosition, GroupSettings, PrivacyMode } from '../types';
 import {
   STATIONARY_THRESHOLD_SECONDS,
@@ -148,6 +150,31 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
 
   // Native platform — background-capable watcher
   try {
+    // Ask first: if the watcher starts before permission is granted, Android
+    // silently never delivers updates and refuses the foreground service.
+    // (requestPermissions comes from Capacitor's base Plugin class.)
+    const perms = await (BackgroundGeolocation as unknown as {
+      requestPermissions(): Promise<{ location: string }>;
+    }).requestPermissions();
+    if (perms.location !== 'granted') {
+      console.error('[GeoSync] Location permission not granted:', perms.location);
+      await BackgroundGeolocation.openSettings();
+      return;
+    }
+
+    if (Capacitor.getPlatform() === 'android') {
+      // Device Location switch off → one-tap "Turn on location?" dialog.
+      const { granted: locationOn } = await RidePermissions.ensureLocationOn();
+      if (!locationOn) {
+        console.error('[GeoSync] Device location is off; tracking not started');
+        return;
+      }
+      // Shows the "sharing your location" notice; tracking works even if declined.
+      await RidePermissions.ensureNotifications().catch(() => {});
+      // Stops the OS from pausing tracking on a locked screen. Asked each ride until allowed.
+      await RidePermissions.ensureBatteryExemption().catch(() => {});
+    }
+
     const id = await BackgroundGeolocation.addWatcher(
       {
         backgroundTitle:   'GroupTrace is sharing your location',
@@ -159,7 +186,6 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
       (location, err) => {
         if (err) {
           console.error('[GeoSync] Background watcher error:', err);
-          if (err.code === 'NOT_AUTHORIZED') BackgroundGeolocation.openSettings();
           return;
         }
         if (!location) return;
@@ -277,8 +303,7 @@ function checkSyncThreshold(pos: RawPosition): boolean {
   const { lastSyncPosition, lastSyncTime } = _syncState;
 
   // Detect stationary — double the threshold to save battery
-  const isStationary =
-    secondsSince(_syncState.lastMovedTime) > STATIONARY_THRESHOLD_SECONDS;
+  const isStationary = canRelax();
   const effectiveMeters  = isStationary
     ? settings.syncThresholdMeters * STATIONARY_POLL_MULTIPLIER
     : settings.syncThresholdMeters;
@@ -314,9 +339,19 @@ function fireSync(pos: RawPosition): void {
   broadcastLocation(_config.roomId, pos);
 }
 
+/**
+ * Sync less often only when I've been still for a while AND the group is calm.
+ * If anyone is drifting or separated, keep full speed so alerts stay prompt.
+ */
+function canRelax(): boolean {
+  if (secondsSince(_syncState.lastMovedTime) <= STATIONARY_THRESHOLD_SECONDS) return false;
+  const members = useAppStore.getState().groupState?.members ?? [];
+  return !members.some((m) => m.status === 'separated' || m.status === 'slow');
+}
+
 function heartbeat(): void {
   if (!_config) return;
-  const stationary = secondsSince(_syncState.lastMovedTime) > STATIONARY_THRESHOLD_SECONDS;
+  const stationary = canRelax();
   const dueMs = _config.settings.syncThresholdSeconds * 1000 * (stationary ? STATIONARY_POLL_MULTIPLIER : 1);
   if (msSinceLastSync() < dueMs) return;
 

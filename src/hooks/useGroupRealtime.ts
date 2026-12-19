@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { computeGroupState, type RawMemberData } from '../services/groupStateEngine';
 import { broadcastLocation, onMembers } from '../services/locationBroadcast';
 import type { RelayMember } from '../services/relayClient';
 import { useAppStore } from '../stores/appStore';
 import type { MemberRole } from '../types';
+
+const STOPPED_SPEED_MS = 0.5; // below ~2 km/h counts as stopped
 
 function toRawMember(roomId: string, m: RelayMember): RawMemberData {
   return {
@@ -38,13 +40,23 @@ export function useGroupRealtime() {
   const activeRoom    = useAppStore((s) => s.activeRoom);
   const user          = useAppStore((s) => s.user);
   const setGroupState = useAppStore((s) => s.setGroupState);
+  // userId → when they stopped moving (kept across syncs to say "stopped 4 min")
+  const stoppedSince  = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     if (!activeRoom || !user) return;
     const { id: roomId, settings, context } = activeRoom;
 
+    stoppedSince.current.clear();
     const unsubscribe = onMembers((members) => {
-      setGroupState(computeGroupState(members.map((m) => toRawMember(roomId, m)), settings, context));
+      for (const m of members) {
+        const stopped = m.spd !== null && m.spd < STOPPED_SPEED_MS;
+        if (!stopped) stoppedSince.current.delete(m.id);
+        else if (!stoppedSince.current.has(m.id)) stoppedSince.current.set(m.id, m.ts);
+      }
+      setGroupState(computeGroupState(
+        members.map((m) => toRawMember(roomId, m)), settings, context, stoppedSince.current
+      ));
     });
 
     broadcastLocation(roomId, null); // fetch the group right away

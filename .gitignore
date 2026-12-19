@@ -30,3 +30,6 @@ dist-ssr
 
 # Cloudflare Wrangler local state
 .wrangler
+
+# Brainstorm mockups
+.superpowers/

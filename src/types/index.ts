@@ -178,6 +178,8 @@ export interface MemberLocation {
   timestamp: number;         // ms epoch
   status: MemberStatus;
   distanceFromCenter: number; // meters
+  nearestMeters: number | null; // to the closest other live rider (null when riding alone)
+  stoppedSince: number | null;  // ms epoch when they stopped moving, null if moving
   deliveryStatus?: DeliveryStatus;
 }
 

@@ -27,6 +27,12 @@ export function HomeScreen() {
   const [nameError, setNameError] = useState('');
   const [nameLoading, setNameLoading] = useState(false);
 
+  // Invite link (?join=CODE): once we know who you are, go straight to joining.
+  useEffect(() => {
+    const invite = new URLSearchParams(window.location.search).get('join');
+    if (invite && user) navigate(`/join?code=${encodeURIComponent(invite)}`, { replace: true });
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // If user exists and has rooms, hide the name setup
   useEffect(() => {
     if (user && roomList.length > 0) {

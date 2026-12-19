@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
 import { getRoom, ROOM_CODE_RE } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
@@ -11,7 +11,9 @@ export function JoinRoomScreen() {
   const setActiveRoom = useAppStore((s) => s.setActiveRoom);
   const addRoomToList = useAppStore((s) => s.addRoomToList);
 
-  const [code, setCode] = useState('');
+  const [searchParams] = useSearchParams();
+  // Prefilled when opened from a "?join=CODE" invite link
+  const [code, setCode] = useState((searchParams.get('code') ?? '').toUpperCase().slice(0, 6));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 

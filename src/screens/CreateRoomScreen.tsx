@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import { useAppStore } from '../stores/appStore';
 import { createRoom, ROOM_CODE_ALPHABET } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
@@ -81,17 +82,18 @@ export function CreateRoomScreen() {
   };
 
   const handleShareLink = () => {
-    const shareUrl = `${window.location.origin}?join=${roomCode}`;
-    const text = `Join my GroupTrace room! Code: ${roomCode}`;
+    // In the app, origin is https://localhost: useless to a friend, so share the code alone.
+    const shareUrl = Capacitor.isNativePlatform() ? '' : `${window.location.origin}?join=${roomCode}`;
+    const text = `Join my ride on GroupTrace. Open the app, tap Join and enter ${roomCode}`;
 
     if (navigator.share) {
       navigator.share({
         title: 'GroupTrace',
         text,
-        url: shareUrl,
+        ...(shareUrl && { url: shareUrl }),
       }).catch(() => {});
     } else {
-      navigator.clipboard.writeText(`${text}\n${shareUrl}`);
+      navigator.clipboard.writeText(shareUrl ? `${text}\n${shareUrl}` : text);
       alert('Link copied to clipboard!');
     }
   };

@@ -26,7 +26,8 @@ export interface RawMemberData {
 export function computeGroupState(
   members: RawMemberData[],
   settings: GroupSettings,
-  _context: GroupContext
+  _context: GroupContext,
+  stoppedSince: Map<string, number> = new Map()
 ): GroupState {
   if (members.length === 0) {
     return {
@@ -48,14 +49,28 @@ export function computeGroupState(
 
   const center = centerPoint(points)!;
 
+  // Separation = distance to the nearest other live rider. (Distance from the
+  // group's centre would make two riders alert only at twice the threshold.)
+  const now = Date.now();
+  const isLive = (m: RawMemberData) =>
+    now - new Date(m.location.updated_at).getTime() <= OFFLINE_LABEL_THRESHOLD_MS;
+  const live = members.filter(isLive);
+
   const enriched: MemberLocation[] = members.map((m) => {
     const distFromCenter = haversineMeters(
       center.lat, center.lng,
       m.location.latitude, m.location.longitude
     );
 
+    let nearest: number | null = null;
+    for (const o of live) {
+      if (o.user.id === m.user.id) continue;
+      const d = haversineMeters(m.location.latitude, m.location.longitude, o.location.latitude, o.location.longitude);
+      if (nearest === null || d < nearest) nearest = d;
+    }
+
     const status: MemberStatus = computeMemberStatus(
-      distFromCenter,
+      nearest,
       settings.separationThresholdMeters,
       m.location.updated_at
     );
@@ -73,6 +88,8 @@ export function computeGroupState(
       timestamp:         new Date(m.location.updated_at).getTime(),
       status,
       distanceFromCenter: distFromCenter,
+      nearestMeters:      nearest,
+      stoppedSince:       stoppedSince.get(m.user.id) ?? null,
     };
   });
 
@@ -99,15 +116,16 @@ export function computeGroupState(
 }
 
 function computeMemberStatus(
-  distFromCenter: number,
+  nearestMeters: number | null,
   threshold: number,
   isoTimestamp: string
 ): MemberStatus {
   const age = Date.now() - new Date(isoTimestamp).getTime();
 
   if (age > OFFLINE_LABEL_THRESHOLD_MS) return 'offline';
-  if (distFromCenter > threshold) return 'separated';
-  if (distFromCenter > threshold * 0.7) return 'slow';
+  if (nearestMeters === null) return 'together'; // riding alone: nothing to separate from
+  if (nearestMeters > threshold) return 'separated';
+  if (nearestMeters > threshold * 0.7) return 'slow';
   return 'together';
 }
 

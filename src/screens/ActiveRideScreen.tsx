@@ -7,7 +7,7 @@ import { AlertPreferenceToggle } from '../components/quicksettings/AlertPreferen
 import { QuickReplyBar } from '../components/communication/QuickReplyBar';
 import { Icon } from '../components/ui/Icon';
 import { LiveGeoOverlay } from '../components/awareness/LiveGeoOverlay';
-import { AlertBanner } from '../components/awareness/AlertBanner';
+import { SeparationAlert } from '../components/awareness/SeparationAlert';
 import { MapView } from '../components/map/MapView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useGroupRealtime } from '../hooks/useGroupRealtime';
@@ -118,9 +118,9 @@ export function ActiveRideScreen() {
         </button>
       </div>
 
-      {/* SEPARATION ALERTS (haptic / voice per alert preference, banner below status bar) */}
+      {/* SEPARATION ALERT: who, where, how far; haptic/voice on screen, notification when locked */}
       <div className="alert-slot">
-        <AlertBanner />
+        <SeparationAlert />
       </div>
 
       {/* BOTTOM SHEET - RIDERS DETAIL (Swipe to expand) */}
@@ -220,12 +220,6 @@ export function ActiveRideScreen() {
           pointer-events: none;
         }
 
-        .alert-slot .alert-banner {
-          margin-top: 0;
-          background: rgba(24, 24, 27, 0.92);
-          backdrop-filter: blur(8px);
-          color: #fff;
-        }
 
         /* TOP STATUS BAR (Mobile-optimized) */
         .status-bar-mobile {
