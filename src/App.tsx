@@ -1,48 +1,33 @@
-import { useEffect } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAppStore } from './stores/appStore';
+import { WelcomeScreen } from './screens/WelcomeScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { JoinRoomScreen } from './screens/JoinRoomScreen';
 import { CreateRoomScreen } from './screens/CreateRoomScreen';
-import { RideSetupScreen } from './screens/RideSetupScreen';
 import { ActiveRideScreen } from './screens/ActiveRideScreen';
 import { PostRideScreen } from './screens/PostRideScreen';
-import { PageTransition } from './components/ui/PageTransition';
+
+/** Screens that need a profile send first-timers through onboarding (keeping any invite code). */
+function NeedsUser({ children }: { children: ReactNode }) {
+  const user = useAppStore((s) => s.user);
+  const { search } = useLocation();
+  return user ? <>{children}</> : <Navigate to={`/welcome${search}`} replace />;
+}
 
 export function App() {
-  const setAuthLoading = useAppStore((s) => s.setAuthLoading);
   const location = useLocation();
-
-  useEffect(() => {
-    // Auth is handled within HomeScreen now (with inline name setup)
-    setAuthLoading(false);
-  }, []);
-
   return (
-    <Routes location={location} key={location.pathname}>
-      <Route path="/" element={
-        <PageTransition><HomeScreen /></PageTransition>
-      } />
-
-      <Route path="/join" element={
-        <PageTransition><JoinRoomScreen /></PageTransition>
-      } />
-
-      <Route path="/create" element={
-        <PageTransition><CreateRoomScreen /></PageTransition>
-      } />
-
-      <Route path="/ride-setup" element={
-        <PageTransition><RideSetupScreen /></PageTransition>
-      } />
-
-      <Route path="/active-ride" element={
-        <PageTransition><ActiveRideScreen /></PageTransition>
-      } />
-
-      <Route path="/post-ride" element={
-        <PageTransition><PostRideScreen /></PageTransition>
-      } />
-    </Routes>
+    <div className="page-in" key={location.pathname}>
+      <Routes location={location}>
+        <Route path="/welcome" element={<WelcomeScreen />} />
+        <Route path="/" element={<NeedsUser><HomeScreen /></NeedsUser>} />
+        <Route path="/join" element={<NeedsUser><JoinRoomScreen /></NeedsUser>} />
+        <Route path="/create" element={<NeedsUser><CreateRoomScreen /></NeedsUser>} />
+        <Route path="/active-ride" element={<NeedsUser><ActiveRideScreen /></NeedsUser>} />
+        <Route path="/post-ride" element={<PostRideScreen />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </div>
   );
 }

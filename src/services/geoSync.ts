@@ -86,12 +86,10 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
     filter:            newFilterState(),
   };
 
-  console.log('[GeoSync] Platform:', IS_WEB ? 'web' : 'native');
 
   // Time-based sync even when no new fix arrives (stationary, or OS batching
   // fixes): keeps me "online" for others and fetches their positions.
-  const tickMs = Math.max(10, config.settings.syncThresholdSeconds / 2) * 1000;
-  _syncState.heartbeat = setInterval(heartbeat, tickMs);
+  _syncState.heartbeat = setInterval(heartbeat, HEARTBEAT_TICK_MS);
 
   if (IS_WEB) {
     // Use browser's native geolocation API on web
@@ -100,18 +98,9 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
       return;
     }
 
-    console.log('[GeoSync] Starting browser watchPosition (will prompt for permission)...');
 
     const webWatchId = navigator.geolocation.watchPosition(
       (position) => {
-        console.log('[GeoSync] 📍 Raw browser geolocation response:', {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-          speed: position.coords.speed,
-          heading: position.coords.heading,
-          timestamp: position.timestamp,
-        });
 
         const raw: RawPosition = {
           lat:       position.coords.latitude,
@@ -122,16 +111,11 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
           timestamp: position.timestamp,
         };
 
-        console.log('[GeoSync] ✅ Converted to RawPosition:', {
-          lat: raw.lat.toFixed(6),
-          lng: raw.lng.toFixed(6),
-          accuracy: raw.accuracy,
-        });
 
         handlePositionUpdate(raw);
       },
       (err) => {
-        console.error('[GeoSync] ❌ Browser geolocation error:', {
+        console.error('[GeoSync] Browser geolocation error:', {
           code: err.code,
           message: err.message,
         });
@@ -144,7 +128,6 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
     );
 
     _syncState.webWatchId = webWatchId;
-    console.log('[GeoSync] Browser watch started, id:', webWatchId);
     return;
   }
 
@@ -177,7 +160,7 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
 
     const id = await BackgroundGeolocation.addWatcher(
       {
-        backgroundTitle:   'GroupTrace is sharing your location',
+        backgroundTitle:   'Thodari is sharing your location',
         backgroundMessage: 'Your group can see you. Stop the ride to end sharing.',
         requestPermissions: true,
         stale: false,
@@ -261,38 +244,27 @@ function handlePositionUpdate(raw: RawPosition): void {
 
   const pos = filterFix(_syncState.filter, raw);
   if (!pos) {
-    console.log('[GeoSync] Dropped noisy fix, accuracy:', raw.accuracy?.toFixed(1));
     return;
   }
   _syncState.lastFix = pos;
 
-  console.log('[GeoSync] 📊 Position update received:', {
-    lat: pos.lat.toFixed(6),
-    lng: pos.lng.toFixed(6),
-    accuracy: pos.accuracy?.toFixed(1),
-    timestamp: new Date(pos.timestamp).toISOString(),
-  });
 
   // Always update local UI state regardless of sync threshold
   _config.onPositionUpdate(pos);
 
   if (_syncState.isPaused) {
-    console.log('[GeoSync] ⏸️ Tracking paused');
     return;
   }
 
   // Anonymous privacy mode: never push to backend
   if (_config.privacy === 'anonymous') {
-    console.log('[GeoSync] 🔒 Privacy mode: anonymous (not broadcasting)');
     return;
   }
 
   const shouldSync = checkSyncThreshold(pos);
   if (shouldSync) {
-    console.log('[GeoSync] 🔄 Sync threshold met, broadcasting to server');
     fireSync(pos);
   } else {
-    console.log('[GeoSync] ⏭️ Sync threshold not met, skipping broadcast');
   }
 }
 
@@ -343,6 +315,9 @@ function fireSync(pos: RawPosition): void {
  * Sync less often only when I've been still for a while AND the group is calm.
  * If anyone is drifting or separated, keep full speed so alerts stay prompt.
  */
+const HEARTBEAT_TICK_MS = 5_000;
+const VISIBLE_SYNC_MS = 10_000;
+
 function canRelax(): boolean {
   if (secondsSince(_syncState.lastMovedTime) <= STATIONARY_THRESHOLD_SECONDS) return false;
   const members = useAppStore.getState().groupState?.members ?? [];
@@ -352,7 +327,10 @@ function canRelax(): boolean {
 function heartbeat(): void {
   if (!_config) return;
   const stationary = canRelax();
-  const dueMs = _config.settings.syncThresholdSeconds * 1000 * (stationary ? STATIONARY_POLL_MULTIPLIER : 1);
+  let dueMs = _config.settings.syncThresholdSeconds * 1000 * (stationary ? STATIONARY_POLL_MULTIPLIER : 1);
+  // On screen the rider is watching (and the display costs far more than a request):
+  // keep the map and voice messages near-live. Locked, keep the battery-friendly pace.
+  if (document.visibilityState === 'visible') dueMs = Math.min(dueMs, VISIBLE_SYNC_MS);
   if (msSinceLastSync() < dueMs) return;
 
   const share = !_syncState.isPaused && _config.privacy !== 'anonymous' && _syncState.lastFix;

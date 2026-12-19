@@ -1,117 +1,111 @@
-# 🛰️ GroupTrace
+<p align="center">
+  <img src="docs/icon.png" width="112" alt="Thodari app icon" />
+</p>
 
-**Real-time Geolocation & Smart Awareness for Groups**
+<h1 align="center">Thodari</h1>
 
-GroupTrace is a professional-grade, mobile-responsive web application designed for high-performance group session management. Whether you're on a bike expedition, a mountain trek, or a vehicle convoy, GroupTrace ensures everyone stays connected, safe, and synchronized through smart telemetry and context-aware alerts.
+<p align="center"><b>No one gets left behind.</b><br/>
+Thodari is Tamil for "follow along". See your whole group on one map, and know the moment someone drifts away.</p>
 
----
-
-## 🚀 Vision
-
-To eliminate the anxiety of losing group members during expeditions by providing a "glanceable," hands-free awareness system that works seamlessly across mobile and desktop.
-
----
-
-## 🛠️ Technology Stack
-
-- **Frontend**: React 18 + TypeScript + Vite
-- **State Management**: Zustand (with Persistence)
-- **Geospatial Engine**: MapLibre GL JS (High-performance vector maps)
-- **Relay**: Cloudflare Worker + Durable Objects (free plan), ~150 lines in `relay/`
-- **Background GPS**: `@capacitor-community/background-geolocation` (keeps sharing with the screen locked)
-- **Mobile Bridge**: Capacitor.js (Native GPS & Haptic access)
-- **Styling**: Modern CSS3 (Mobile-first, glassmorphism, responsive grid architecture)
-- **Animation**: Framer Motion for premium page transitions
+<p align="center">
+  <a href="https://github.com/deepakraaaj/Thodari/releases/latest"><b>Download the Android app</b></a>
+</p>
 
 ---
 
-## ✨ Key Features
+## What it does
 
-### 1. Smart Dashboard
-- **Recent Connections**: Quickly rejoin your last 5 sessions with a single tap.
-- **Identity Badge**: Persistent 4-digit PIN for instant pairing without complex logins.
-- **Mobile-First Design**: Optimized for one-handed operation on the move.
+Thodari is for groups on the move: bike rides, treks, road trips in more than one car, family outings, pilgrimages and tour groups.
 
-### 2. Context-Aware Tracking
-- **Smart Thresholds**: Auto-adjusts separation alerts based on your activity:
-  - **Biker**: 500m separation / 60s sync
-  - **Trekking**: 200m separation / 45s sync
-  - **Convoy**: 2km separation / 30s sync
-  - **Family**: 100m separation / 30s sync
-- **Separation Alerts**: Instant visual and haptic feedback if a member drops behind.
+- **One code, no sign-up.** Start a ride and share a 6-letter code. Friends enter it and appear on the map. No account and no phone number.
+- **Alerts that say where.** When someone drifts too far from the nearest rider, everyone hears who it is, the street they are on, how far away they are and which direction. It works with the phone locked.
+- **One tap to reach them.** "Navigate to Asha" opens directions to where they are standing right now.
+- **Hold to talk.** Send a quick voice note to the whole group without typing.
+- **Works in your pocket.** Location keeps sharing with the screen off, and the app saves battery when the group is calm.
+- **Comes back after a restart.** If the phone closes the app mid-ride, opening it puts you straight back in the ride.
 
-### 3. Hands-Free Operation
-- **Voice Commands**: "Where is Rahul?", "How many people?", "Stop tracking."
-- **Tactile Haptics**: Distinct vibration patterns for different alert types (Separation, All Good, Urgent).
-- **Quick Settings**: Large-target UI for "Stop," "Silence," and "Pause" operations during high-speed activity.
+Alert distances are tuned to the kind of trip:
 
-### 4. Advanced Geospatial HUD
-- **Awareness Panel**: Context-specific metrics (Avg speed, battery status, separation distance).
-- **Map Overlays**: Separation circles, dropped pins (Wait here, Danger, Petrol), and real-time rider markers.
-- **Direct DOM Markers**: Optimized marker rendering to prevent React re-render lag on low-end devices.
+| Trip | Alert when someone is further than |
+|---|---|
+| Family outing | 100 m |
+| Tour group | 150 m |
+| Trek or hike | 200 m |
+| Pilgrimage | 300 m |
+| Bike ride | 500 m |
+| Road trip | 2 km |
 
----
+## Install (Android)
 
-## 📱 Mobile vs 🖥️ Desktop
+1. Open the [latest release](https://github.com/deepakraaaj/Thodari/releases/latest) on your phone and download the `.apk`.
+2. Open it. Android will ask you to allow installs from your browser or files app. Allow it once.
+3. Open Thodari, enter your name, and start or join a ride.
 
-GroupTrace features a **Dual-Mode UI Architecture**:
+When you start your first ride, Thodari asks for location, notifications and permission to keep running in the background. All three are needed for alerts to arrive with the phone locked.
 
-- **Desktop Mode**: A professional three-column dashboard maximizing screen real estate for group planning and history review.
-- **Mobile Mode**: A compact, high-contrast interface optimized for sunlight visibility and touch-sensitivity.
+The app is a preview build that you install yourself. It is not on the Play Store yet.
 
----
+## Privacy
 
-## 📦 Installation & Setup
+- Your location is shared only with people who have your ride code, and only while a ride is on. Ending the ride stops sharing at once.
+- There are no accounts. Your name and colour stay on your phone and are sent along with your position.
+- Positions and voice notes live on the relay only briefly. Riders are forgotten after 12 hours of silence, and voice notes after 30 minutes.
 
-### 1. Clone the Repository
-```bash
-git clone https://github.com/deepakraaaj/GroupTrace.git
-cd GroupTrace
+## How it works
+
+```
+ phone ──HTTPS──▶ Cloudflare Worker ──▶ one Durable Object per ride
+   ▲   (every 10–120 s:                (keeps the latest position of
+   │    my position in,                 each rider and recent voice
+   └─── everyone's out)                 notes, then forgets them)
 ```
 
-### 2. Install Dependencies
+- **App:** React, TypeScript and Vite, packaged for Android and iOS with Capacitor.
+- **Map:** Leaflet with OpenStreetMap tiles.
+- **Background location:** `@capacitor-community/background-geolocation`, plus a small native plugin that asks for the right permissions in-app and posts lock-screen alerts.
+- **Relay:** a Cloudflare Worker with one Durable Object per ride, on the free plan. There are no sockets: each sync is one small request, so the phone's radio can sleep in between.
+- **Accuracy:** noisy GPS fixes are filtered and smoothed on the phone. Separation is measured to the *nearest* other rider, so a long line of riders doesn't cause false alerts.
+
+## Run it yourself
+
+Requires Node 18+, and for Android builds the Android SDK and JDK 17.
+
 ```bash
+git clone https://github.com/deepakraaaj/Thodari.git
+cd Thodari
 npm install
 ```
 
-### 3. Run the Relay
+**1. Relay** (free Cloudflare account):
+
 ```bash
 cd relay && npm install
-npm run dev            # local relay on http://127.0.0.1:8787
-# or deploy it (free Cloudflare account):
-npx wrangler login && npm run deploy   # prints https://grouptrace-relay.<you>.workers.dev
+npm run dev                             # local relay on http://127.0.0.1:8787
+npx wrangler login && npm run deploy    # or deploy; prints your workers.dev URL
 ```
 
-### 4. Environment Variables
-Create a `.env` file in the root (see `.env.example`):
+**2. App.** Create `.env` in the project root (see `.env.example`):
+
 ```env
-VITE_RELAY_URL=http://127.0.0.1:8787
+VITE_RELAY_URL=https://<your-relay>.workers.dev
 ```
-Use the deployed `https://…workers.dev` URL for builds that run on a phone.
 
-### 5. Run Development Server
 ```bash
-npm run dev
+npm run dev          # web version on http://localhost:5173
 ```
 
----
+**3. Android APK:**
 
-## 🔋 Performance & Privacy
+```bash
+npm run build && npx cap sync android
+cd android && JAVA_HOME=/path/to/jdk-17 ./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
 
-- **Battery Optimization**: Adaptive GPS polling based on movement and battery levels.
-- **Privacy First**: Ephemeral session data. Broadcast modes include "Full Sharing," "Organizer Only," and "Anonymous."
-- **Simple sync**: one small HTTPS request per sync interval sends your position and returns the group's, so the radio sleeps in between. Noisy GPS fixes are filtered and smoothed on the device.
+More detail on phone builds is in [RUN.md](RUN.md).
 
----
+## Roadmap
 
-## 🗺️ Roadmap
-
-- [ ] Offline Map Tile Caching
-- [ ] Emergency SOS External Broadcast
-- [ ] Group Journey Replay & Statistics
-- [ ] Native Android/iOS background service for 100% uptime
-
----
-
-Built with ❤️ by **Deepak Raj B**
-*Modernized with premium UI/UX standards.*
+- Own map tiles and place names on the same Cloudflare account, for heavy use
+- Play Store release
+- iOS build and TestFlight

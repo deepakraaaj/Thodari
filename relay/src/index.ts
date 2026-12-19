@@ -1,9 +1,11 @@
 /**
- * GroupTrace relay — Cloudflare Worker + one Durable Object per room.
+ * Thodari relay — Cloudflare Worker + one Durable Object per room.
  *
  *   POST /rooms/:code        create room  {name, context, organizerId} → 201 | 409
  *   GET  /rooms/:code        room info → 200 | 404
- *   POST /rooms/:code/sync   {user, loc?} → {members}   (send my position, get everyone's)
+ *   POST /rooms/:code/sync   {user, loc?, voice?, since?} → {members, voices, cursor}
+ *        send my position (and optionally a push-to-talk clip), get everyone's
+ *        positions plus clips newer than `since` (relay clock).
  *
  * Plain request/response, no sockets: a phone makes one request per sync
  * interval, which works with the screen locked and lets the radio sleep.
@@ -35,8 +37,20 @@ interface Member {
   ts: number; // server receive time (ms)
 }
 
+interface Voice {
+  from: string;
+  name: string;
+  color: string;
+  mime: string;
+  data: string; // base64 audio, ≤ ~10 s of Opus
+  dur: number;  // seconds
+  ts: number;   // relay clock (ms)
+}
+
 const CODE_RE = /^[A-HJKMNP-Z2-9]{6}$/;
 const MEMBER_TTL_MS = 12 * 60 * 60 * 1000;
+const VOICE_TTL_MS = 30 * 60 * 1000;
+const VOICE_MAX_B64 = 90_000; // ~65 KB of audio
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -124,6 +138,30 @@ export class Room extends DurableObject<Env> {
     }
 
     const now = Date.now();
+
+    // Push-to-talk clip
+    const v = body.voice as Record<string, unknown> | undefined;
+    const mime = str(v?.mime, 40);
+    const data = str(v?.data, VOICE_MAX_B64);
+    const dur = num(v?.dur);
+    if (v && mime?.startsWith('audio/') && data && dur !== null && dur > 0 && dur <= 15) {
+      const clip: Voice = {
+        from: id, name: str(u.name, 30) ?? 'Rider', color: str(u.color, 16) ?? '#888888',
+        mime, data, dur, ts: now,
+      };
+      await this.ctx.storage.put(`v:${String(now).padStart(15, '0')}:${id}`, clip);
+    }
+
+    // Clips newer than the caller's cursor (no backlog for a fresh joiner), never their own
+    const since = num(body.since) ?? now;
+    const voices: Voice[] = [];
+    const oldVoices: string[] = [];
+    for (const [key, c] of await this.ctx.storage.list<Voice>({ prefix: 'v:' })) {
+      if (now - c.ts > VOICE_TTL_MS) oldVoices.push(key);
+      else if (c.ts > since && c.from !== id) voices.push(c);
+    }
+    if (oldVoices.length) await this.ctx.storage.delete(oldVoices);
+
     const all = await this.ctx.storage.list<Member>({ prefix: 'm:' });
     const members: Member[] = [];
     const stale: string[] = [];
@@ -133,6 +171,6 @@ export class Room extends DurableObject<Env> {
     }
     if (stale.length) await this.ctx.storage.delete(stale);
 
-    return json({ members, now });
+    return json({ members, now, voices, cursor: Math.max(since, now) });
   }
 }

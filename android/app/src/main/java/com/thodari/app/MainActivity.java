@@ -1,4 +1,4 @@
-package com.grouptrace.app;
+package com.thodari.app;
 
 import android.os.Bundle;
 

@@ -1,93 +1,75 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { TripSummary } from '../components/trip/TripSummary';
-import { Icon } from '../components/ui/Icon';
+import { formatDistance } from '../utils/math';
+import { Icon, type IconName } from '../components/ui/Icon';
+import { ACTIVITIES, Mascot } from '../components/ui/kit';
+
+function duration(ms: number): string {
+  const mins = Math.max(1, Math.round(ms / 60000));
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
 
 export function PostRideScreen() {
-  console.log('[PostRideScreen] Rendering');
-  const navigate    = useNavigate();
-  const activeRoom = useAppStore((s) => s.activeRoom);
+  const navigate = useNavigate();
+  const ride = useAppStore((s) => s.lastRide);
 
-  const handleFinish = () => {
-    useAppStore.setState({ activeRoom: null });
+  // The ride is over: don't reopen it on next launch
+  useEffect(() => useAppStore.setState({ activeRoom: null, rideStats: null }), []);
+
+  const done = () => {
+    useAppStore.getState().resetRideState();
     navigate('/', { replace: true });
   };
 
+  if (!ride) return <Navigate to="/" replace />;
+
+  const activity = ACTIVITIES[ride.context] ?? ACTIVITIES.biker;
+  const regrouped = ride.alerts === 0;
+  const stats: { icon: IconName; value: string; label: string }[] = [
+    { icon: 'timer', value: duration(ride.endedAt - ride.startedAt), label: 'Time out' },
+    { icon: 'path', value: formatDistance(ride.distanceM), label: 'You covered' },
+    { icon: 'users-three', value: String(ride.maxRiders), label: ride.maxRiders === 1 ? 'Rider' : 'Riders' },
+    { icon: 'bell', value: String(ride.alerts), label: ride.alerts === 1 ? 'Regroup alert' : 'Regroup alerts' },
+  ];
+
   return (
-    <div className="screen screen--scroll post-ride-screen">
-      <div className="post-ride-hero">
-        <div className="celebration-ring">
-          <Icon name="check" size={48} className="text-accent" />
+    <div className="screen">
+      <div className="screen-fill" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', paddingTop: 24 }}>
+        <div className="pr-halo gt-pop"><Mascot size={110} mood="cheer" className="gt-bob" /></div>
+        <p className="gt-label" style={{ marginTop: 18 }}>{activity.label} complete</p>
+        <h1 className="gt-h1" style={{ marginTop: 6 }}>{ride.name}</h1>
+        <p className="gt-sub" style={{ marginTop: 8, maxWidth: 300 }}>
+          {ride.maxRiders <= 1
+            ? 'Next time, share the code so your group can ride with you.'
+            : regrouped
+              ? 'Nobody got left behind. Smooth ride.'
+              : `You regrouped ${ride.alerts === 1 ? 'once' : `${ride.alerts} times`}. Everyone made it.`}
+        </p>
+
+        <div className="pr-stats">
+          {stats.map((s, i) => (
+            <div key={s.label} className="pr-stat gt-card gt-pop" style={{ animationDelay: `${0.12 + i * 0.06}s` }}>
+              <Icon name={s.icon} size={22} weight="duotone" color="var(--gt-em-d)" />
+              <div className="pr-stat-value">{s.value}</div>
+              <div className="pr-stat-label">{s.label}</div>
+            </div>
+          ))}
         </div>
-        <h1 className="post-ride-title">Ride Complete</h1>
-        <p className="post-ride-sub">Excellent journey! You stayed within range 98% of the time.</p>
       </div>
 
-      <div className="post-ride-content">
-        <TripSummary />
-
-        <div className="post-ride-actions">
-          <button className="btn-secondary" onClick={() => navigate('/ride-setup')}>
-             <Icon name="settings" size={18} />
-             Review Settings
-          </button>
-          <button className="btn-primary btn-xl" onClick={handleFinish} style={{ flex: 1 }}>
-             Finish & Save Trip
-             <Icon name="check" size={20} />
-          </button>
-        </div>
-      </div>
+      <button className="gt-btn gt-btn--primary" onClick={done}>Done</button>
 
       <style>{`
-        .post-ride-screen {
-          background: var(--color-bg);
-        }
-        .post-ride-hero {
-          padding: 80px 24px 40px;
-          text-align: center;
-          background: radial-gradient(circle at center, rgba(6, 214, 160, 0.1) 0%, transparent 70%);
-        }
-        .celebration-ring {
-          width: 96px;
-          height: 96px;
-          border-radius: 50%;
-          background: rgba(6, 214, 160, 0.1);
-          border: 2px solid var(--color-accent);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          margin: 0 auto 32px;
-          box-shadow: 0 0 40px rgba(6, 214, 160, 0.2);
-          animation: pop-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-        @keyframes pop-in {
-          0% { transform: scale(0); opacity: 0; }
-          100% { transform: scale(1); opacity: 1; }
-        }
-        .post-ride-title {
-          font-size: 32px;
-          font-weight: 800;
-          letter-spacing: -0.04em;
-          margin-bottom: 8px;
-        }
-        .post-ride-sub {
-          font-size: 15px;
-          color: var(--color-text-sub);
-          max-width: 300px;
-          margin: 0 auto;
-        }
-        .post-ride-content {
-          max-width: 600px;
-          margin: 0 auto;
-          padding: 24px;
-        }
-        .post-ride-actions {
-          display: flex;
-          gap: 16px;
-          margin-top: 40px;
-          padding-bottom: 40px;
-        }
-        .text-accent { color: var(--color-accent); }
+        .pr-halo { width: 170px; height: 170px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+          background: radial-gradient(circle at 50% 42%, #fff 0%, var(--gt-em-soft) 68%, transparent 70%); }
+        .pr-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 28px; }
+        .pr-stat { padding: 16px 14px; text-align: left; }
+        .pr-stat-value { font-weight: 900; font-size: 22px; letter-spacing: -.01em; margin-top: 8px; }
+        .pr-stat-label { font-weight: 800; font-size: 12.5px; color: var(--gt-mute); }
       `}</style>
     </div>
   );

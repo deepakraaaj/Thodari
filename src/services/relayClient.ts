@@ -1,5 +1,5 @@
 /**
- * Talks to the GroupTrace relay (relay/ — a Cloudflare Worker).
+ * Talks to the Thodari relay (relay/ — a Cloudflare Worker).
  *
  * CapacitorHttp sends requests natively on Android/iOS, so they keep working
  * while the phone is locked (WebView requests get throttled in the background).
@@ -42,6 +42,25 @@ export interface SyncUser {
   role: string;
 }
 
+export interface VoiceClip {
+  mime: string;
+  data: string; // base64
+  dur: number;  // seconds
+}
+
+export interface IncomingVoice extends VoiceClip {
+  from: string;
+  name: string;
+  color: string;
+  ts: number;
+}
+
+export interface SyncResult {
+  members: RelayMember[];
+  voices: IncomingVoice[];
+  cursor: number; // pass back as `since` to get only newer clips
+}
+
 export interface SyncLoc {
   lat: number;
   lng: number;
@@ -79,12 +98,19 @@ export async function getRoom(code: string): Promise<RoomMeta | null> {
 }
 
 /**
- * Sends my position (or nothing, to just poll) and returns every member's
- * latest position, with timestamps converted to this device's clock.
+ * Sends my position (or nothing, to just poll) and optionally a push-to-talk
+ * clip; returns every member's latest position (timestamps converted to this
+ * device's clock) and clips from others newer than `since`.
  */
-export async function syncRoom(code: string, user: SyncUser, loc: SyncLoc | null): Promise<RelayMember[]> {
-  const { status, body } = await request('POST', `/rooms/${code}/sync`, { user, loc });
+export async function syncRoom(
+  code: string, user: SyncUser, loc: SyncLoc | null, since: number | null, voice?: VoiceClip
+): Promise<SyncResult> {
+  const { status, body } = await request('POST', `/rooms/${code}/sync`, { user, loc, since, voice });
   if (status !== 200) throw new Error(body?.error ?? `Sync failed (${status})`);
   const skew = Date.now() - (body.now as number);
-  return (body.members as RelayMember[]).map((m) => ({ ...m, ts: m.ts + skew }));
+  return {
+    members: (body.members as RelayMember[]).map((m) => ({ ...m, ts: m.ts + skew })),
+    voices: (body.voices as IncomingVoice[] | undefined) ?? [],
+    cursor: body.cursor as number,
+  };
 }

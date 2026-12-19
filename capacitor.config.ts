@@ -1,8 +1,8 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.grouptrace.app',
-  appName: 'GroupTrace',
+  appId: 'com.thodari.app',
+  appName: 'Thodari',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

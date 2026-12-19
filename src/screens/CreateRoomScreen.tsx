@@ -1,428 +1,164 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Capacitor } from '@capacitor/core';
 import { useAppStore } from '../stores/appStore';
 import { createRoom, ROOM_CODE_ALPHABET } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
-import { CONTEXT_META } from '../types';
+import { formatDistance } from '../utils/math';
+import { shareInvite } from '../utils/invite';
 import type { GroupContext } from '../types';
 import { Icon } from '../components/ui/Icon';
+import { ACTIVITIES, ACTIVITY_ORDER, Mascot, TopBar } from '../components/ui/kit';
 
 function generateRoomCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
 }
 
-type Step = 'setup' | 'details' | 'share';
-
 export function CreateRoomScreen() {
   const navigate = useNavigate();
   const user = useAppStore((s) => s.user);
+  const defaultContext = useAppStore((s) => s.defaultContext);
   const setActiveRoom = useAppStore((s) => s.setActiveRoom);
   const addRoomToList = useAppStore((s) => s.addRoomToList);
 
-  const [step, setStep] = useState<Step>('details');
+  const [context, setContext] = useState<GroupContext>(defaultContext);
   const [roomName, setRoomName] = useState('');
-  const [context, setContext] = useState<GroupContext>('biker');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [roomCode, setRoomCode] = useState('');
-  const [roomId, setRoomId] = useState('');
+  const [code, setCode] = useState('');
+  const [copied, setCopied] = useState(false);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
+  if (!user) return null;
 
+  const first = user.display_name.split(' ')[0];
+  const fallbackName = `${first}'s ${ACTIVITIES[context].noun}`;
+  const alertAt = getContextDefaults(context).separationThresholdMeters;
+
+  const handleCreate = async () => {
     setError('');
     setLoading(true);
-
     try {
-      if (!roomName.trim() || roomName.trim().length < 2) {
-        throw new Error('Please enter a room name (at least 2 characters)');
-      }
-
+      const name = roomName.trim() || fallbackName;
       // Codes are random; on the rare clash the relay says 409 and we retry.
       let room = null;
       for (let tries = 0; tries < 5 && !room; tries++) {
-        room = await createRoom(generateRoomCode(), roomName.trim(), context, user.id);
+        room = await createRoom(generateRoomCode(), name, context, user.id);
       }
-      if (!room) throw new Error('Failed to generate unique room code');
-      const code = room.code;
-
-      // Update local state
-      setRoomCode(code);
-      setRoomId(code);
-      setStep('share');
+      if (!room) throw new Error('busy');
 
       setActiveRoom({
-        id: code,
-        code,
-        name: room.name,
-        context,
-        organizer_id: user.id,
-        settings: getContextDefaults(context),
-        myRole: 'organizer',
+        id: room.code, code: room.code, name: room.name, context,
+        organizer_id: user.id, settings: getContextDefaults(context), myRole: 'organizer',
       });
-
       addRoomToList({
-        id: code,
-        code,
-        name: room.name,
-        context,
-        myRole: 'organizer',
-        last_seen_at: new Date().toISOString(),
-        is_active: true,
+        id: room.code, code: room.code, name: room.name, context,
+        myRole: 'organizer', last_seen_at: new Date().toISOString(), is_active: true,
       });
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Failed to create room';
-      setError(msg);
+      setCode(room.code);
+    } catch {
+      setError("Couldn't create the ride. Check your internet and try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleShareLink = () => {
-    // In the app, origin is https://localhost: useless to a friend, so share the code alone.
-    const shareUrl = Capacitor.isNativePlatform() ? '' : `${window.location.origin}?join=${roomCode}`;
-    const text = `Join my ride on GroupTrace. Open the app, tap Join and enter ${roomCode}`;
-
-    if (navigator.share) {
-      navigator.share({
-        title: 'GroupTrace',
-        text,
-        ...(shareUrl && { url: shareUrl }),
-      }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(shareUrl ? `${text}\n${shareUrl}` : text);
-      alert('Link copied to clipboard!');
+  const share = async () => {
+    if (await shareInvite(code)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
     }
   };
 
-  const contextItems = (Object.keys(CONTEXT_META) as GroupContext[]).map((ctx) => ({
-    id: ctx,
-    label: CONTEXT_META[ctx].label,
-    icon: CONTEXT_META[ctx].icon,
-  }));
+  const copy = async (text = code) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { /* clipboard blocked: the code is on screen anyway */ }
+  };
+
+  if (code) {
+    return (
+      <div className="screen">
+        <TopBar onBack={() => navigate('/', { replace: true })} title="Invite your group" />
+        <div className="screen-fill" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+          <Mascot size={88} mood="cheer" className="gt-pop" />
+          <h1 className="gt-h1" style={{ marginTop: 12 }}>Your ride is ready</h1>
+          <p className="gt-sub" style={{ marginTop: 6 }}>Everyone enters this code to join.</p>
+
+          <button className="cr-code gt-pop" onClick={() => copy()} aria-label={`Ride code ${code}. Tap to copy.`}>
+            {code.split('').map((ch, i) => <span key={i} style={{ animationDelay: `${0.1 + i * 0.05}s` }} className="gt-pop">{ch}</span>)}
+          </button>
+          <div className="cr-copied" aria-live="polite">
+            {copied ? <><Icon name="check" size={16} /> Copied</> : <><Icon name="copy" size={16} /> Tap the code to copy</>}
+          </div>
+
+          <div className="cr-fact">
+            <Icon name="bell" size={20} weight="duotone" color="var(--gt-em-d)" />
+            <span>You'll get an alert if anyone is more than <b>{formatDistance(alertAt)}</b> from the nearest rider.</span>
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <button className="gt-btn gt-btn--secondary" onClick={share}><Icon name="share-2" size={20} /> Send invite</button>
+          <button className="gt-btn gt-btn--primary" onClick={() => navigate('/active-ride', { replace: true })}>Start riding <Icon name="arrow-right" size={20} /></button>
+        </div>
+        <style>{`
+          .cr-code { display: flex; gap: 8px; margin-top: 28px; }
+          .cr-code span { width: 46px; height: 60px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center;
+            font-size: 30px; font-weight: 900; color: var(--gt-ink); box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); }
+          .cr-copied { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-weight: 800; font-size: 13.5px; color: var(--gt-em-d); min-height: 20px; }
+          .cr-fact { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 28px; padding: 14px 16px; border-radius: var(--gt-r);
+            background: var(--gt-em-soft); font-weight: 700; font-size: 14px; color: var(--gt-ink-2); }
+          .cr-fact svg { flex-shrink: 0; }
+        `}</style>
+      </div>
+    );
+  }
 
   return (
-    <div className="screen screen--scroll create-room-screen">
-      <header className="screen-header" style={{ justifyContent: 'flex-start', padding: '24px 32px' }}>
-        {step !== 'share' ? (
-          <button className="btn-ghost btn-sm" onClick={() => navigate(-1)}>
-            <Icon name="arrow-left" size={20} />
-            <span>Cancel</span>
-          </button>
-        ) : null}
-        <div style={{ marginLeft: 'auto', opacity: 0.5, fontSize: '12px', letterSpacing: '0.1em' }}>
-          {step === 'details' ? 'CREATE ROOM' : 'SHARE'}
+    <div className="screen">
+      <TopBar title="New ride" />
+      <div className="screen-fill gt-rise">
+        <div className="gt-label" style={{ margin: '12px 0 10px' }}>What kind of ride?</div>
+        <div className="cr-acts">
+          {ACTIVITY_ORDER.map((ctx) => {
+            const a = ACTIVITIES[ctx];
+            const on = ctx === context;
+            return (
+              <button key={ctx} className={`cr-act ${on ? 'cr-act--on' : ''}`} onClick={() => setContext(ctx)} aria-pressed={on}>
+                <Icon name={a.icon} size={28} weight={on ? 'fill' : 'duotone'} />
+                <span>{a.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </header>
 
-      <div className="create-content">
-        {step === 'details' && (
-          <div className="form-section fade-in">
-            <div className="form-header">
-              <h2>Create a New Room</h2>
-              <p>Give your room a name and pick an activity type</p>
-            </div>
-
-            <form onSubmit={handleCreate} className="form-body">
-              <div className="form-group">
-                <label className="input-label">Room Name</label>
-                <input
-                  className="input-field"
-                  type="text"
-                  placeholder="e.g., Weekend Ride"
-                  value={roomName}
-                  onChange={(e) => setRoomName(e.target.value)}
-                  maxLength={50}
-                  autoFocus
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="input-label">Activity Type</label>
-                <div className="context-grid">
-                  {contextItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`context-option ${context === item.id ? 'active' : ''}`}
-                      onClick={() => setContext(item.id)}
-                    >
-                      <Icon name={item.icon} size={20} />
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {error && <p className="error-text">{error}</p>}
-
-              <button
-                className="btn-primary btn-block"
-                type="submit"
-                disabled={loading || !roomName.trim()}
-              >
-                {loading ? 'Creating...' : 'Create Room'}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {step === 'share' && (
-          <div className="share-section fade-in">
-            <div className="share-header">
-              <div className="check-icon">
-                <Icon name="check-circle" size={48} />
-              </div>
-              <h2>Room Created!</h2>
-              <p>Share this code with others to let them join</p>
-            </div>
-
-            <div className="code-display">
-              <div className="code-label">Code</div>
-              <div className="code-value">{roomCode}</div>
-              <button
-                className="btn-secondary btn-sm"
-                onClick={() => navigator.clipboard.writeText(roomCode)}
-              >
-                <Icon name="copy" size={16} />
-                Copy
-              </button>
-            </div>
-
-            <div className="share-actions">
-              <button className="btn-primary btn-block" onClick={handleShareLink}>
-                <Icon name="share-2" size={18} />
-                Share Link
-              </button>
-              <button
-                className="btn-secondary btn-block"
-                onClick={() => navigate('/ride-setup')}
-              >
-                Start Ride
-              </button>
-            </div>
-
-            <div className="share-info">
-              <Icon name="info" size={16} />
-              <span>Others can join using the 5-digit code or the shared link</span>
-            </div>
-          </div>
-        )}
+        <div className="gt-label" style={{ margin: '26px 0 10px' }}>Name (optional)</div>
+        <input
+          className="gt-input"
+          placeholder={fallbackName}
+          value={roomName}
+          onChange={(e) => setRoomName(e.target.value.slice(0, 40))}
+          enterKeyHint="done"
+          onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+        />
+        <p className="gt-sub" style={{ fontSize: 13.5, marginTop: 10 }}>
+          Alerts when anyone is {formatDistance(alertAt)} from the group. Tuned for a {ACTIVITIES[context].label.toLowerCase()}.
+        </p>
+        {error && <p className="gt-error" style={{ marginTop: 14 }}>{error}</p>}
       </div>
-
+      <button className="gt-btn gt-btn--primary" onClick={handleCreate} disabled={loading}>
+        {loading ? <span className="gt-spinner" /> : 'Create ride'}
+      </button>
       <style>{`
-        .create-room-screen {
-          background: var(--color-bg);
-        }
-
-        .create-content {
-          padding: 40px 20px;
-          max-width: 600px;
-          margin: 0 auto;
-          padding-bottom: 80px;
-        }
-
-        .form-header {
-          margin-bottom: 32px;
-        }
-
-        .form-header h2 {
-          font-size: 24px;
-          font-weight: 800;
-          margin-bottom: 8px;
-        }
-
-        .form-header p {
-          font-size: 14px;
-          color: var(--color-text-sub);
-        }
-
-        .form-body {
-          display: flex;
-          flex-direction: column;
-          gap: 28px;
-        }
-
-        .form-group {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .input-label {
-          font-size: 12px;
-          font-weight: 800;
-          text-transform: uppercase;
-          letter-spacing: 0.1em;
-          color: var(--color-text-sub);
-        }
-
-        .input-field {
-          padding: 12px 16px;
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid var(--color-border);
-          border-radius: 12px;
-          color: #fff;
-          font-size: 16px;
-          transition: border-color 0.2s;
-        }
-
-        .input-field:focus {
-          border-color: var(--color-accent);
-          outline: none;
-        }
-
-        .input-field::placeholder {
-          color: rgba(255, 255, 255, 0.2);
-        }
-
-        .context-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-          gap: 12px;
-        }
-
-        .context-option {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 8px;
-          padding: 16px;
-          background: var(--color-surface);
-          border: 2px solid var(--color-border);
-          border-radius: 14px;
-          color: var(--color-text-sub);
-          font-size: 12px;
-          font-weight: 600;
-          text-align: center;
-          transition: all 0.2s;
-          cursor: pointer;
-        }
-
-        .context-option:hover {
-          border-color: var(--color-accent);
-          color: var(--color-accent);
-        }
-
-        .context-option.active {
-          background: rgba(6, 214, 160, 0.15);
-          border-color: var(--color-accent);
-          color: var(--color-accent);
-        }
-
-        .btn-block {
-          width: 100%;
-        }
-
-        .share-section {
-          display: flex;
-          flex-direction: column;
-          gap: 32px;
-        }
-
-        .share-header {
-          text-align: center;
-        }
-
-        .check-icon {
-          margin-bottom: 16px;
-          color: var(--color-accent);
-        }
-
-        .share-header h2 {
-          font-size: 28px;
-          font-weight: 800;
-          margin-bottom: 8px;
-        }
-
-        .share-header p {
-          font-size: 14px;
-          color: var(--color-text-sub);
-        }
-
-        .code-display {
-          background: var(--color-surface);
-          border: 2px dashed var(--color-border);
-          border-radius: 16px;
-          padding: 32px;
-          text-align: center;
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-        }
-
-        .code-label {
-          font-size: 11px;
-          font-weight: 800;
-          text-transform: uppercase;
-          letter-spacing: 0.1em;
-          color: var(--color-text-sub);
-        }
-
-        .code-value {
-          font-family: var(--font-mono);
-          font-size: 48px;
-          font-weight: 800;
-          letter-spacing: 0.15em;
-          color: var(--color-accent);
-        }
-
-        .share-actions {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .share-info {
-          padding: 16px;
-          background: rgba(255, 255, 255, 0.02);
-          border-radius: 12px;
-          display: flex;
-          gap: 12px;
-          align-items: flex-start;
-          font-size: 12px;
-          color: var(--color-text-sub);
-          line-height: 1.5;
-        }
-
-        .share-info svg {
-          flex-shrink: 0;
-          margin-top: 2px;
-          color: var(--color-accent);
-        }
-
-        .fade-in {
-          animation: fadeIn 0.3s ease-out;
-        }
-
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @media (max-width: 600px) {
-          .create-content {
-            padding: 24px 16px;
-          }
-
-          .context-grid {
-            grid-template-columns: repeat(2, 1fr);
-          }
-
-          .code-value {
-            font-size: 36px;
-          }
-        }
+        .cr-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; }
+        .cr-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px 6px; min-height: 92px;
+          background: #fff; border-radius: var(--gt-r); color: var(--gt-ink-2); font-weight: 800; font-size: 13px; line-height: 1.15; text-align: center;
+          box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: transform .09s, box-shadow .15s, background .15s, color .15s; }
+        .cr-act svg { color: var(--gt-em-d); }
+        .cr-act:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--gt-line); }
+        .cr-act--on { background: var(--gt-em-soft); color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-em), 0 4px 0 var(--gt-em); }
+        .cr-act--on:active { box-shadow: inset 0 0 0 2px var(--gt-em); }
       `}</style>
     </div>
   );

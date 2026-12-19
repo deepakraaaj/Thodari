@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { useAppStore } from '../../stores/appStore';
+import { triggerHaptic } from '../../services/hapticFeedback';
+import { Icon, type IconName } from '../ui/Icon';
+import { Sheet } from '../ui/kit';
+import type { AlertPreference } from '../../types';
+
+const MODES: { mode: AlertPreference; label: string; desc: string; icon: IconName }[] = [
+  { mode: 'haptic', label: 'Vibrate', desc: 'Buzz plus a sound', icon: 'vibrate' },
+  { mode: 'voice', label: 'Speak', desc: 'Reads alerts aloud', icon: 'volume' },
+  { mode: 'silent', label: 'Silent', desc: 'Card on screen only', icon: 'silence' },
+];
+
+interface Props {
+  onClose: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onEnd: () => void;
+}
+
+export function RideSettingsSheet({ onClose, onPause, onResume, onEnd }: Props) {
+  const alertPreference = useAppStore((s) => s.alertPreference);
+  const setAlertPreference = useAppStore((s) => s.setAlertPreference);
+  const isPaused = useAppStore((s) => s.isPaused);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+
+  const pick = (mode: AlertPreference) => {
+    setAlertPreference(mode);
+    triggerHaptic('confirmed');
+  };
+
+  if (confirmEnd) {
+    return (
+      <Sheet label="End ride" onClose={onClose}>
+        <div style={{ textAlign: 'center', padding: '6px 4px 18px' }}>
+          <div className="gt-h2">End the ride for you?</div>
+          <p className="gt-sub" style={{ marginTop: 8 }}>Your group will stop seeing you on the map. They can keep riding.</p>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <button className="gt-btn gt-btn--warn" onClick={onEnd}>End ride</button>
+          <button className="gt-btn gt-btn--ghost" onClick={() => setConfirmEnd(false)}>Keep riding</button>
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet label="Ride settings" onClose={onClose}>
+      <div className="gt-label" style={{ marginBottom: 10 }}>When someone falls behind</div>
+      <div className="st-modes">
+        {MODES.map((m) => (
+          <button key={m.mode} className={`st-mode ${alertPreference === m.mode ? 'st-mode--on' : ''}`} onClick={() => pick(m.mode)} aria-pressed={alertPreference === m.mode}>
+            <Icon name={m.icon} size={26} weight={alertPreference === m.mode ? 'fill' : 'duotone'} />
+            <span className="st-mode-label">{m.label}</span>
+            <span className="st-mode-desc">{m.desc}</span>
+          </button>
+        ))}
+      </div>
+      <p className="gt-sub" style={{ fontSize: 13, margin: '10px 2px 22px' }}>With your phone locked you always get a notification.</p>
+
+      <button className="gt-tile" onClick={() => { isPaused ? onResume() : onPause(); onClose(); }}>
+        <span className="gt-tile-icon"><Icon name={isPaused ? 'broadcast' : 'timer'} size={24} weight="duotone" /></span>
+        <span style={{ flex: 1 }}>
+          <span className="gt-tile-title" style={{ display: 'block' }}>{isPaused ? 'Resume sharing now' : 'Pause sharing for 5 min'}</span>
+          <span className="gt-tile-desc" style={{ display: 'block' }}>{isPaused ? 'Your group sees a frozen pin right now' : 'For a quick private stop'}</span>
+        </span>
+        <Icon name="chevron-right" size={18} color="#B9C3BE" />
+      </button>
+
+      <button className="gt-btn gt-btn--ghost" style={{ marginTop: 18, color: 'var(--gt-warn-d)' }} onClick={() => setConfirmEnd(true)}>
+        <Icon name="flag" size={20} /> End ride
+      </button>
+
+      <style>{`
+        .st-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .st-mode { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 6px 12px; background: #fff; border-radius: var(--gt-r);
+          color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: transform .09s, box-shadow .15s, background .15s; }
+        .st-mode:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--gt-line); }
+        .st-mode--on { background: var(--gt-em-soft); box-shadow: inset 0 0 0 2px var(--gt-em), 0 4px 0 var(--gt-em); }
+        .st-mode-label { font-weight: 900; font-size: 14.5px; color: var(--gt-ink); margin-top: 4px; }
+        .st-mode-desc { font-weight: 700; font-size: 11.5px; color: var(--gt-mute); line-height: 1.2; text-align: center; }
+      `}</style>
+    </Sheet>
+  );
+}

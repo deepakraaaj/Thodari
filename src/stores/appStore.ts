@@ -12,7 +12,30 @@ import type {
   GroupPin,
   GroupMessage,
   RideSetup,
+  GroupContext,
 } from '../types';
+
+/** What the post-ride screen shows: measured on this phone during the ride. */
+export interface RideStats {
+  code: string;
+  startedAt: number;
+  distanceM: number;
+  maxRiders: number;
+  alerts: number;
+  separated: boolean; // so a restart mid-separation doesn't count it twice
+  lastLat: number | null;
+  lastLng: number | null;
+}
+
+export interface RideSummary {
+  name: string;
+  context: GroupContext;
+  startedAt: number;
+  endedAt: number;
+  distanceM: number;
+  maxRiders: number;
+  alerts: number;
+}
 
 interface AppState {
   // Auth
@@ -44,6 +67,11 @@ interface AppState {
   // UI flags
   isAlertsMuted: boolean;
   alertPreference: AlertPreference;
+  // The activity picked at onboarding; preselected when creating a ride
+  defaultContext: GroupContext;
+  lastRide: RideSummary | null;
+  /** Running stats for the active ride; saved so an app restart does not lose them */
+  rideStats: RideStats | null;
 
   // Actions — auth
   setUser: (user: AppUser | null) => void;
@@ -78,6 +106,9 @@ interface AppState {
   // Actions — UI
   setAlertsMuted: (v: boolean) => void;
   setAlertPreference: (pref: AlertPreference) => void;
+  setDefaultContext: (ctx: GroupContext) => void;
+  setLastRide: (ride: RideSummary | null) => void;
+  setRideStats: (stats: RideStats | null) => void;
 
   // Reset on leave
   resetRideState: () => void;
@@ -108,6 +139,9 @@ export const useAppStore = create<AppState>()(
       messages:           [],
       isAlertsMuted:      false,
       alertPreference:    'haptic',
+      defaultContext:     'biker',
+      lastRide:           null,
+      rideStats:          null,
 
       setUser:           (user) => set({ user }),
       setAuthLoading:    (v)    => set({ isAuthLoading: v }),
@@ -140,6 +174,9 @@ export const useAppStore = create<AppState>()(
 
       setAlertsMuted:      (v)    => set({ isAlertsMuted: v }),
       setAlertPreference:  (pref) => set({ alertPreference: pref }),
+      setDefaultContext:   (ctx)  => set({ defaultContext: ctx }),
+      setLastRide:         (ride) => set({ lastRide: ride }),
+      setRideStats:        (stats) => set({ rideStats: stats }),
 
       resetRideState: () =>
         set({
@@ -161,6 +198,11 @@ export const useAppStore = create<AppState>()(
         user: state.user,
         roomList: state.roomList,
         alertPreference: state.alertPreference,
+        defaultContext: state.defaultContext,
+        lastRide: state.lastRide,
+        // Survive the OS killing the app mid-ride: reopening goes straight back in
+        activeRoom: state.activeRoom,
+        rideStats: state.rideStats,
       }),
     }
   )

@@ -54,7 +54,7 @@ export async function placeName(lat: number, lng: number): Promise<string | null
     const res = await CapacitorHttp.get({
       url: 'https://nominatim.openstreetmap.org/reverse',
       params: { format: 'jsonv2', lat: String(lat), lon: String(lng), zoom: '17' },
-      headers: { 'User-Agent': 'GroupTrace/1.0 (group ride safety app)', 'Accept-Language': 'en' },
+      headers: { 'User-Agent': 'Thodari/1.0 (group ride safety app)', 'Accept-Language': 'en' },
       connectTimeout: 4000,
       readTimeout: 4000,
     });

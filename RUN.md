@@ -1,11 +1,11 @@
-# GroupTrace Mobile App Build & Run Guide
+# Thodari Mobile App Build & Run Guide
 
 ## Prerequisites
 
 Before building the mobile app, ensure you have:
 
 1. **Android SDK** installed (via Android Studio)
-2. **ADB (Android Debug Bridge)** available at: `/home/deepakrajb/Android/Sdk/platform-tools/adb`
+2. **ADB (Android Debug Bridge)** available at: `$ANDROID_HOME/platform-tools/adb`
 3. **Java 17** installed: `/usr/lib/jvm/java-17-openjdk-amd64`
 4. **Node.js & npm** for building web assets
 5. **Android device** with USB Debugging enabled
@@ -22,7 +22,7 @@ On your Android phone:
 ### 2. Add Android & iOS Native Platforms
 
 ```bash
-cd /home/deepakrajb/Desktop/Learning\ Projects/GroupTrace
+cd Thodari
 
 # Add Android native project
 npx cap add android
@@ -43,7 +43,7 @@ Use this command to build everything and deploy to device:
 #!/bin/bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
-cd /home/deepakrajb/Desktop/Learning\ Projects/GroupTrace
+cd Thodari
 
 # 1. Build web assets
 npm run build
@@ -55,15 +55,15 @@ npx cap sync
 cd android && ./gradlew clean assembleDebug && cd ..
 
 # 4. Install on connected device
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb install -r \
-  /home/deepakrajb/Desktop/Learning\ Projects/GroupTrace/android/app/build/outputs/apk/debug/app-debug.apk
+sudo $ANDROID_HOME/platform-tools/adb install -r \
+  Thodari/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### Step-by-Step Commands
 
 **Step 1: Build web assets**
 ```bash
-cd /home/deepakrajb/Desktop/Learning\ Projects/GroupTrace
+cd Thodari
 npm run build
 ```
 
@@ -75,7 +75,7 @@ npx cap sync
 **Step 3: Build APK**
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-cd /home/deepakrajb/Desktop/Learning\ Projects/GroupTrace/android
+cd Thodari/android
 ./gradlew clean assembleDebug
 ```
 
@@ -84,11 +84,11 @@ Output: `android/app/build/outputs/apk/debug/app-debug.apk`
 **Step 4: Connect device via USB & Install**
 ```bash
 # Verify device is connected
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb devices
+sudo $ANDROID_HOME/platform-tools/adb devices
 
 # Install APK
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb install -r \
-  /home/deepakrajb/Desktop/Learning\ Projects/GroupTrace/android/app/build/outputs/apk/debug/app-debug.apk
+sudo $ANDROID_HOME/platform-tools/adb install -r \
+  Thodari/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## Troubleshooting
@@ -97,8 +97,8 @@ sudo /home/deepakrajb/Android/Sdk/platform-tools/adb install -r \
 
 **Solution:**
 ```bash
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb kill-server
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb devices
+sudo $ANDROID_HOME/platform-tools/adb kill-server
+sudo $ANDROID_HOME/platform-tools/adb devices
 ```
 
 On your phone, accept the "Allow USB Debugging?" prompt when it appears.
@@ -116,7 +116,7 @@ On your phone, accept the "Allow USB Debugging?" prompt when it appears.
 1. Enable Location Services on device (see above)
 2. Check logcat for errors:
    ```bash
-   sudo /home/deepakrajb/Android/Sdk/platform-tools/adb logcat -s "Capacitor" | grep -iE "error|exception"
+   sudo $ANDROID_HOME/platform-tools/adb logcat -s "Capacitor" | grep -iE "error|exception"
    ```
 3. If you see map initialization errors, the MapView component has detailed logging. Check the console output.
 
@@ -139,13 +139,13 @@ While app is running, view realtime logs:
 
 ```bash
 # All Capacitor & Chromium logs
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb logcat -s "Capacitor" "chromium"
+sudo $ANDROID_HOME/platform-tools/adb logcat -s "Capacitor" "chromium"
 
 # Only errors
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb logcat -s "Capacitor" "chromium" | grep -iE "error|exception"
+sudo $ANDROID_HOME/platform-tools/adb logcat -s "Capacitor" "chromium" | grep -iE "error|exception"
 
 # JavaScript errors
-sudo /home/deepakrajb/Android/Sdk/platform-tools/adb logcat | grep "JavaScript Error"
+sudo $ANDROID_HOME/platform-tools/adb logcat | grep "JavaScript Error"
 ```
 
 ## File Locations

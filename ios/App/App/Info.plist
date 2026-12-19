@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>GroupTrace</string>
+        <string>Thodari</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -46,9 +46,11 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>GroupTrace needs your location to show your position to the group.</string>
+	<string>Thodari needs your location to show your position to the group.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>GroupTrace needs your location in the background to keep the group updated.</string>
+	<string>Thodari needs your location in the background to keep the group updated.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hold the talk button to send a short voice message to your group.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

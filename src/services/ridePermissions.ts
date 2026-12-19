@@ -8,5 +8,5 @@ export const RidePermissions = registerPlugin<{
   ensureLocationOn(): Promise<{ granted: boolean }>;
   ensureNotifications(): Promise<{ granted: boolean }>;
   ensureBatteryExemption(): Promise<{ granted: boolean }>;
-  notifyAlert(options: { title: string; body: string }): Promise<void>;
+  notifyAlert(options: { title: string; body: string; id?: number }): Promise<void>;
 }>('RidePermissions');

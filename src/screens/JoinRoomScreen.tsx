@@ -1,311 +1,139 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { getRoom, ROOM_CODE_RE } from '../services/relayClient';
+import { getRoom, ROOM_CODE_RE, type RoomMeta } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
+import { ACTIVITIES, TopBar } from '../components/ui/kit';
+
+const clean = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 
 export function JoinRoomScreen() {
   const navigate = useNavigate();
   const user = useAppStore((s) => s.user);
   const setActiveRoom = useAppStore((s) => s.setActiveRoom);
   const addRoomToList = useAppStore((s) => s.addRoomToList);
-
   const [searchParams] = useSearchParams();
+
   // Prefilled when opened from a "?join=CODE" invite link
-  const [code, setCode] = useState((searchParams.get('code') ?? '').toUpperCase().slice(0, 6));
-  const [loading, setLoading] = useState(false);
+  const [code, setCode] = useState(clean(searchParams.get('code') ?? ''));
+  const [state, setState] = useState<'typing' | 'looking' | 'found' | 'error'>('typing');
   const [error, setError] = useState('');
+  const [room, setRoom] = useState<RoomMeta | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
+  useEffect(() => {
+    if (!user) navigate('/welcome', { replace: true });
+  }, [user, navigate]);
 
-    setError('');
-    setLoading(true);
+  // Look the ride up as soon as all six characters are in
+  useEffect(() => {
+    if (code.length < 6) { setState('typing'); setRoom(null); return; }
+    if (!ROOM_CODE_RE.test(code)) { fail("That's not a valid code. Codes never use 0, O, 1, I or L."); return; }
+    let cancelled = false;
+    setState('looking');
+    getRoom(code)
+      .then((r) => {
+        if (cancelled) return;
+        if (!r) fail('No ride with that code. It may have ended.');
+        else { setRoom(r); setState('found'); inputRef.current?.blur(); }
+      })
+      .catch(() => !cancelled && fail("Couldn't reach the server. Check your internet."));
+    return () => { cancelled = true; };
+  }, [code]);
 
-    try {
-      const upperCode = code.toUpperCase().trim();
+  function fail(msg: string) {
+    setError(msg);
+    setState('error');
+  }
 
-      if (!upperCode || upperCode.length !== 6) {
-        throw new Error('Please enter a 6-character room code');
-      }
-
-      if (!ROOM_CODE_RE.test(upperCode)) {
-        throw new Error('Invalid code format (e.g., K7P3XA)');
-      }
-
-      const room = await getRoom(upperCode);
-      if (!room) {
-        throw new Error('Room not found. Check the code and try again.');
-      }
-
-      const myRole = room.organizerId === user.id ? 'organizer' : 'member';
-      setActiveRoom({
-        id: room.code,
-        code: room.code,
-        name: room.name,
-        context: room.context,
-        organizer_id: room.organizerId,
-        settings: getContextDefaults(room.context),
-        myRole,
-      });
-
-      addRoomToList({
-        id: room.code,
-        code: room.code,
-        name: room.name,
-        context: room.context,
-        myRole,
-        last_seen_at: new Date().toISOString(),
-        is_active: true,
-      });
-
-      navigate('/ride-setup');
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Failed to join room';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
+  const join = () => {
+    if (!room || !user) return;
+    const myRole = room.organizerId === user.id ? 'organizer' : 'member';
+    setActiveRoom({
+      id: room.code, code: room.code, name: room.name, context: room.context,
+      organizer_id: room.organizerId, settings: getContextDefaults(room.context), myRole,
+    });
+    addRoomToList({
+      id: room.code, code: room.code, name: room.name, context: room.context,
+      myRole, last_seen_at: new Date().toISOString(), is_active: true,
+    });
+    navigate('/active-ride', { replace: true });
   };
 
+  const activity = room ? ACTIVITIES[room.context] ?? ACTIVITIES.biker : null;
+
   return (
-    <div className="screen screen--center join-room-screen">
-      <header className="screen-header" style={{ justifyContent: 'flex-start', padding: '24px 32px' }}>
-        <button className="btn-ghost btn-sm" onClick={() => navigate(-1)}>
-          <Icon name="arrow-left" size={20} />
-          <span>Cancel</span>
-        </button>
-        <div style={{ marginLeft: 'auto', opacity: 0.5, fontSize: '12px', letterSpacing: '0.1em' }}>
-          JOIN ROOM
-        </div>
-      </header>
+    <div className="screen">
+      <TopBar title="Join a ride" />
+      <div className="screen-fill gt-rise" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+        <h1 className="gt-h1" style={{ marginTop: 18 }}>Enter the ride code</h1>
+        <p className="gt-sub" style={{ marginTop: 6 }}>Ask whoever started the ride for their 6-letter code.</p>
 
-      <div className="join-content">
-        <div className="join-card fade-in">
-          <div className="join-header">
-            <div className="join-icon"><Icon name="key" size={40} /></div>
-            <h2>Join a Room</h2>
-            <p>Enter the 6-character code shared by the room organizer</p>
-          </div>
-
-          <form onSubmit={handleJoin} className="join-form">
-            <div className="code-input-wrapper">
-              <input
-                className="code-input"
-                type="text"
-                placeholder="E.g., K7P3XA"
-                value={code}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
-                  // Allow only letters and numbers
-                  const filtered = val.replace(/[^A-Z0-9]/g, '').slice(0, 6);
-                  setCode(filtered);
-                }}
-                maxLength={6}
-                autoFocus
-                autoCapitalize="characters"
-                inputMode="text"
-              />
-            </div>
-
-            {error && <p className="error-text">{error}</p>}
-
-            <button
-              className="btn-primary btn-block"
-              type="submit"
-              disabled={loading || code.length < 6}
+        <label className={`jr-boxes ${state === 'error' ? 'gt-shake' : ''}`} key={state === 'error' ? error : 'boxes'}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <span
+              key={i}
+              className={`jr-box ${i === code.length && state === 'typing' ? 'jr-box--cursor' : ''} ${code[i] ? 'jr-box--filled' : ''} jr-box--${state}`}
             >
-              {loading ? 'Joining...' : 'Join Room'}
-              <Icon name="arrow-right" size={20} />
+              {code[i] ?? ''}
+            </span>
+          ))}
+          <input
+            ref={inputRef}
+            className="jr-input"
+            value={code}
+            onChange={(e) => setCode(clean(e.target.value))}
+            autoFocus={!code}
+            autoCapitalize="characters"
+            autoCorrect="off"
+            autoComplete="one-time-code"
+            spellCheck={false}
+            aria-label="Ride code"
+          />
+        </label>
+
+        <div className="jr-status" aria-live="polite">
+          {state === 'looking' && <><span className="gt-spinner" style={{ color: 'var(--gt-em)' }} /> Finding your ride…</>}
+          {state === 'error' && <span className="gt-error">{error}</span>}
+          {state === 'typing' && (
+            <button className="jr-paste" onClick={async () => {
+              try { setCode(clean(await navigator.clipboard.readText())); } catch { inputRef.current?.focus(); }
+            }}>
+              <Icon name="copy" size={16} /> Paste code
             </button>
-
-            <p className="join-hint">
-              <Icon name="info" size={16} />
-              Ask the organizer for the room code
-            </p>
-          </form>
-
-          <div className="divider">OR</div>
-
-          <button
-            className="btn-secondary btn-block"
-            onClick={() => navigate('/')}
-          >
-            <Icon name="plus" size={18} />
-            Create a New Room
-          </button>
+          )}
         </div>
+
+        {state === 'found' && room && activity && (
+          <div className="jr-found gt-card gt-pop">
+            <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name={activity.icon} size={26} weight="duotone" /></span>
+            <div style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
+              <div style={{ fontWeight: 900, fontSize: 17, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{room.name}</div>
+              <div className="gt-sub" style={{ fontSize: 13.5 }}>{activity.label} · code {room.code}</div>
+            </div>
+            <Icon name="check-circle" size={26} weight="fill" color="var(--gt-em)" />
+          </div>
+        )}
       </div>
 
+      <button className="gt-btn gt-btn--primary" disabled={state !== 'found'} onClick={join}>
+        Join ride <Icon name="arrow-right" size={20} />
+      </button>
+
       <style>{`
-        .join-room-screen {
-          background:
-            radial-gradient(circle at 0% 0%, rgba(6, 214, 160, 0.1) 0%, transparent 40%),
-            radial-gradient(circle at 100% 100%, rgba(124, 58, 237, 0.1) 0%, transparent 40%),
-            var(--color-bg);
-          position: relative;
-        }
-
-        .join-content {
-          padding: 20px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          min-height: calc(100vh - 80px);
-        }
-
-        .join-card {
-          background: var(--color-surface);
-          border: 1px solid var(--color-border);
-          border-radius: 20px;
-          padding: 32px 24px;
-          width: 100%;
-          max-width: 400px;
-          box-shadow: var(--shadow-xl);
-        }
-
-        .join-header {
-          text-align: center;
-          margin-bottom: 32px;
-        }
-
-        .join-icon {
-          width: 64px;
-          height: 64px;
-          border-radius: 16px;
-          background: rgba(6, 214, 160, 0.15);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: var(--color-accent);
-          margin: 0 auto 16px;
-        }
-
-        .join-header h2 {
-          font-size: 24px;
-          font-weight: 800;
-          margin-bottom: 8px;
-        }
-
-        .join-header p {
-          font-size: 14px;
-          color: var(--color-text-sub);
-        }
-
-        .join-form {
-          display: flex;
-          flex-direction: column;
-          gap: 20px;
-          margin-bottom: 24px;
-        }
-
-        .code-input-wrapper {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .code-input {
-          width: 100%;
-          background: transparent;
-          border: none;
-          border-bottom: 2px solid var(--color-border);
-          font-family: var(--font-mono);
-          font-size: 48px;
-          text-align: center;
-          color: #fff;
-          letter-spacing: 0.2em;
-          padding: 12px 0;
-          transition: border-color 0.3s;
-        }
-
-        .code-input:focus {
-          border-color: var(--color-accent);
-          outline: none;
-        }
-
-        .code-input::placeholder {
-          color: rgba(255, 255, 255, 0.1);
-          font-size: 36px;
-        }
-
-        .join-hint {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          font-size: 12px;
-          color: var(--color-text-sub);
-          line-height: 1.4;
-        }
-
-        .join-hint svg {
-          flex-shrink: 0;
-        }
-
-        .btn-block {
-          width: 100%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-        }
-
-        .divider {
-          text-align: center;
-          color: var(--color-text-sub);
-          font-size: 12px;
-          margin: 16px 0;
-          position: relative;
-        }
-
-        .divider::before,
-        .divider::after {
-          content: '';
-          position: absolute;
-          height: 1px;
-          background: var(--color-border);
-          width: calc(50% - 20px);
-          top: 50%;
-        }
-
-        .divider::before {
-          left: 0;
-        }
-
-        .divider::after {
-          right: 0;
-        }
-
-        .fade-in {
-          animation: fadeIn 0.3s ease-out;
-        }
-
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @media (max-width: 600px) {
-          .join-card {
-            padding: 24px 16px;
-          }
-
-          .code-input {
-            font-size: 36px;
-          }
-
-          .code-input::placeholder {
-            font-size: 28px;
-          }
-        }
+        .jr-boxes { position: relative; display: flex; gap: 8px; margin-top: 30px; cursor: text; }
+        .jr-box { width: 46px; height: 60px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center;
+          font-size: 28px; font-weight: 900; box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: box-shadow .15s, transform .15s var(--gt-spring); }
+        .jr-box--filled { transform: translateY(-2px); }
+        .jr-box--cursor { box-shadow: inset 0 0 0 2.5px var(--gt-em), 0 4px 0 var(--gt-em); }
+        .jr-box--found { background: var(--gt-em-soft); color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-em), 0 4px 0 var(--gt-em); }
+        .jr-box--error { color: var(--gt-warn-d); box-shadow: inset 0 0 0 2px var(--gt-warn), 0 4px 0 var(--gt-warn); }
+        .jr-input { position: absolute; inset: 0; opacity: 0; font-size: 16px; caret-color: transparent; width: 100%; }
+        .jr-status { min-height: 48px; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; color: var(--gt-mute); padding: 0 10px; }
+        .jr-paste { display: flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 99px; color: var(--gt-em-d); font-weight: 900; background: var(--gt-em-soft); }
+        .jr-paste:active { transform: scale(.96); }
+        .jr-found { display: flex; align-items: center; gap: 14px; padding: 14px 16px; width: 100%; margin-top: 8px; }
       `}</style>
     </div>
   );

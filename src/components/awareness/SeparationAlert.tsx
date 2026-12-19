@@ -8,6 +8,7 @@ import { motionOf, navigateTo, placeName, relativeTo } from '../../services/wher
 import { haversineMeters } from '../../utils/math';
 import { useAppStore } from '../../stores/appStore';
 import type { MemberLocation } from '../../types';
+import { Icon } from '../ui/Icon';
 
 interface Focus {
   userId: string;   // who the card is about
@@ -101,9 +102,7 @@ export function SeparationAlert() {
 
       {focus.place && (
         <div className="sep-place">
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor" />
-          </svg>
+          <Icon name="map-pin" size={17} weight="fill" />
           Near {focus.place}
         </div>
       )}
@@ -114,7 +113,7 @@ export function SeparationAlert() {
 
       <div className="sep-actions">
         <button className="sep-btn sep-btn--primary" onClick={() => navigateTo(member, walking)}>
-          Navigate to {member.displayName.split(' ')[0]}
+          <Icon name="navigate" size={16} weight="fill" /> Navigate to {member.displayName.split(' ')[0]}
         </button>
         <button className="sep-btn" onClick={() => setFocus(null)}>OK</button>
       </div>
@@ -146,7 +145,7 @@ export function SeparationAlert() {
         .sep-stopped { color: var(--gt-warn-d, #C13E26); }
         .sep-actions { display: flex; gap: 10px; margin-top: 16px; }
         .sep-btn {
-          flex: 1; border: none; border-radius: 16px; padding: 14px 10px;
+          flex: 1; border: none; border-radius: 16px; padding: 14px 10px; display: flex; align-items: center; justify-content: center; gap: 6px;
           font: inherit; font-weight: 900; font-size: 13.5px; letter-spacing: .05em; text-transform: uppercase;
           background: #fff; color: var(--gt-mute, #7C8A84);
           box-shadow: inset 0 0 0 2px var(--gt-line, #ECEFEA), 0 4px 0 var(--gt-line, #ECEFEA);

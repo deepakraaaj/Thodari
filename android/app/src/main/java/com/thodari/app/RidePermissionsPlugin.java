@@ -1,4 +1,4 @@
-package com.grouptrace.app;
+package com.thodari.app;
 
 import android.Manifest;
 import android.app.NotificationChannel;
@@ -51,7 +51,7 @@ public class RidePermissionsPlugin extends Plugin {
 
     private static final int LOCATION_SETTINGS_REQUEST = 7301;
     private static final String ALERT_CHANNEL = "ride_alerts";
-    private static final int ALERT_ID = 7302; // one slot: "back together" replaces "separated"
+    private static final int ALERT_ID = 7302; // default slot: "back together" replaces "separated"
     private static final long[] ALERT_VIBRATION = { 0, 400, 200, 400 };
     private PluginCall pendingLocationCall;
 
@@ -74,7 +74,7 @@ public class RidePermissionsPlugin extends Plugin {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, ALERT_CHANNEL)
             .setSmallIcon(ctx.getApplicationInfo().icon)
-            .setContentTitle(call.getString("title", "GroupTrace"))
+            .setContentTitle(call.getString("title", "Thodari"))
             .setContentText(call.getString("body", ""))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -83,7 +83,7 @@ public class RidePermissionsPlugin extends Plugin {
             .setAutoCancel(true)
             .setContentIntent(open);
         try {
-            NotificationManagerCompat.from(ctx).notify(ALERT_ID, builder.build());
+            NotificationManagerCompat.from(ctx).notify(call.getInt("id", ALERT_ID), builder.build());
         } catch (SecurityException e) {
             // notification permission declined: nothing more we can do while locked
         }

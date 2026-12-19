@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">GroupTrace</string>
-    <string name="title_activity_main">GroupTrace</string>
-    <string name="package_name">com.grouptrace.app</string>
-    <string name="custom_url_scheme">com.grouptrace.app</string>
+    <string name="app_name">Thodari</string>
+    <string name="title_activity_main">Thodari</string>
+    <string name="package_name">com.thodari.app</string>
+    <string name="custom_url_scheme">com.thodari.app</string>
 </resources>
