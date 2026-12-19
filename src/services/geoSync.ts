@@ -9,10 +9,11 @@
  * Backend pushes are rate-limited by the group's context settings.
  */
 
-import { Geolocation, type WatchPositionCallback } from '@capacitor/geolocation';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
 import { haversineMeters, secondsSince } from '../utils/math';
-import { broadcastLocation } from './locationBroadcast';
+import { filterFix, newFilterState, type FilterState } from '../utils/locationFilter';
+import { broadcastLocation, msSinceLastSync } from './locationBroadcast';
 import type { RawPosition, GroupSettings, PrivacyMode } from '../types';
 import {
   STATIONARY_THRESHOLD_SECONDS,
@@ -21,12 +22,15 @@ import {
 
 const IS_WEB = !Capacitor.isNativePlatform();
 
+// Native: keeps delivering fixes with the screen locked (Android foreground
+// service with a notification; iOS background location mode).
+const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
+
 type OnPositionUpdate = (pos: RawPosition) => void;
 type OnSyncFired     = (pos: RawPosition) => void;
 
 interface GeoSyncConfig {
   roomId:   string;
-  userId:   string;
   settings: GroupSettings;
   privacy:  PrivacyMode;
   onPositionUpdate: OnPositionUpdate;
@@ -41,6 +45,9 @@ interface SyncState {
   webWatchId:        number | null;  // browser navigator.geolocation watch id
   isPaused:          boolean;
   pauseTimer:        ReturnType<typeof setTimeout> | null;
+  heartbeat:         ReturnType<typeof setInterval> | null;
+  lastFix:           RawPosition | null;
+  filter:            FilterState;
 }
 
 // Module-level singleton — only one tracking session at a time
@@ -53,6 +60,9 @@ let _syncState: SyncState = {
   webWatchId:        null,
   isPaused:          false,
   pauseTimer:        null,
+  heartbeat:         null,
+  lastFix:           null,
+  filter:            newFilterState(),
 };
 
 export async function startTracking(config: GeoSyncConfig): Promise<void> {
@@ -69,9 +79,17 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
     webWatchId:        null,
     isPaused:          false,
     pauseTimer:        null,
+    heartbeat:         null,
+    lastFix:           null,
+    filter:            newFilterState(),
   };
 
   console.log('[GeoSync] Platform:', IS_WEB ? 'web' : 'native');
+
+  // Time-based sync even when no new fix arrives (stationary, or OS batching
+  // fixes): keeps me "online" for others and fetches their positions.
+  const tickMs = Math.max(10, config.settings.syncThresholdSeconds / 2) * 1000;
+  _syncState.heartbeat = setInterval(heartbeat, tickMs);
 
   if (IS_WEB) {
     // Use browser's native geolocation API on web
@@ -128,46 +146,36 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
     return;
   }
 
-  // Native platform — use Capacitor
-  console.log('[GeoSync] Native platform detected, skipping permission request, will attempt watchPosition...');
-
-  // Don't request permissions - just try to watch position
-  // This will work if user has already granted permission, or fail gracefully if not
-
-  const callback: WatchPositionCallback = (position, err) => {
-    if (err) {
-      console.error('[GeoSync] Watch position error:', err);
-      return;
-    }
-    if (!position) {
-      console.warn('[GeoSync] Watch position returned null');
-      return;
-    }
-
-    const raw: RawPosition = {
-      lat:       position.coords.latitude,
-      lng:       position.coords.longitude,
-      accuracy:  position.coords.accuracy,
-      speed:     position.coords.speed,
-      heading:   position.coords.heading,
-      timestamp: position.timestamp,
-    };
-
-    handlePositionUpdate(raw);
-  };
-
+  // Native platform — background-capable watcher
   try {
-    console.log('[GeoSync] Starting native watch position...');
-    const id = await Geolocation.watchPosition(
-      { enableHighAccuracy: true, timeout: 10_000 },
-      callback
+    const id = await BackgroundGeolocation.addWatcher(
+      {
+        backgroundTitle:   'GroupTrace is sharing your location',
+        backgroundMessage: 'Your group can see you. Stop the ride to end sharing.',
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: 0, // let the JS sync threshold decide what to send
+      },
+      (location, err) => {
+        if (err) {
+          console.error('[GeoSync] Background watcher error:', err);
+          if (err.code === 'NOT_AUTHORIZED') BackgroundGeolocation.openSettings();
+          return;
+        }
+        if (!location) return;
+        handlePositionUpdate({
+          lat:       location.latitude,
+          lng:       location.longitude,
+          accuracy:  location.accuracy,
+          speed:     location.speed,
+          heading:   location.bearing,
+          timestamp: location.time ?? Date.now(),
+        });
+      }
     );
     _syncState.watchId = id;
-    console.log('[GeoSync] Native watch position started with ID:', id);
   } catch (err) {
-    console.error('[GeoSync] Failed to start watch position:', err);
-    console.warn('[GeoSync] App will continue without location tracking');
-    // Don't throw - allow app to continue
+    console.error('[GeoSync] Failed to start background watcher:', err);
   }
 }
 
@@ -176,9 +184,13 @@ export async function stopTracking(): Promise<void> {
     navigator.geolocation.clearWatch(_syncState.webWatchId);
     _syncState.webWatchId = null;
   }
+  if (_syncState.heartbeat) {
+    clearInterval(_syncState.heartbeat);
+    _syncState.heartbeat = null;
+  }
   if (_syncState.watchId) {
     try {
-      await Geolocation.clearWatch({ id: _syncState.watchId });
+      await BackgroundGeolocation.removeWatcher({ id: _syncState.watchId });
     } catch (err) {
       console.warn('[GeoSync] Error clearing native watch:', err);
     }
@@ -218,8 +230,15 @@ export function updatePrivacy(privacy: PrivacyMode): void {
   if (_config) _config.privacy = privacy;
 }
 
-function handlePositionUpdate(pos: RawPosition): void {
+function handlePositionUpdate(raw: RawPosition): void {
   if (!_config) return;
+
+  const pos = filterFix(_syncState.filter, raw);
+  if (!pos) {
+    console.log('[GeoSync] Dropped noisy fix, accuracy:', raw.accuracy?.toFixed(1));
+    return;
+  }
+  _syncState.lastFix = pos;
 
   console.log('[GeoSync] 📊 Position update received:', {
     lat: pos.lat.toFixed(6),
@@ -292,9 +311,18 @@ function fireSync(pos: RawPosition): void {
 
   _config.onSyncFired(pos);
 
-  broadcastLocation(_config.roomId, _config.userId, pos).catch(() => {
-    // broadcastLocation already enqueues on failure — nothing extra needed
-  });
+  broadcastLocation(_config.roomId, pos);
+}
+
+function heartbeat(): void {
+  if (!_config) return;
+  const stationary = secondsSince(_syncState.lastMovedTime) > STATIONARY_THRESHOLD_SECONDS;
+  const dueMs = _config.settings.syncThresholdSeconds * 1000 * (stationary ? STATIONARY_POLL_MULTIPLIER : 1);
+  if (msSinceLastSync() < dueMs) return;
+
+  const share = !_syncState.isPaused && _config.privacy !== 'anonymous' && _syncState.lastFix;
+  if (share) fireSync({ ..._syncState.lastFix!, timestamp: Date.now() });
+  else broadcastLocation(_config.roomId, null); // still fetch everyone else
 }
 
 export function getIsTracking(): boolean {

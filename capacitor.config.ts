@@ -8,9 +8,6 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   plugins: {
-    Geolocation: {
-      // Required for background tracking on iOS
-    },
     SpeechRecognition: {
       // Language defaults to device locale
     },
@@ -19,6 +16,9 @@ const config: CapacitorConfig = {
     },
   },
   android: {
+    // Required by background-geolocation: otherwise Android stops location
+    // updates after ~5 minutes in the background.
+    useLegacyBridge: true,
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,

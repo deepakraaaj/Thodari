@@ -17,7 +17,8 @@ To eliminate the anxiety of losing group members during expeditions by providing
 - **Frontend**: React 18 + TypeScript + Vite
 - **State Management**: Zustand (with Persistence)
 - **Geospatial Engine**: MapLibre GL JS (High-performance vector maps)
-- **Real-time Backend**: Supabase (Realtime Channels + Edge Functions)
+- **Relay**: Cloudflare Worker + Durable Objects (free plan), ~150 lines in `relay/`
+- **Background GPS**: `@capacitor-community/background-geolocation` (keeps sharing with the screen locked)
 - **Mobile Bridge**: Capacitor.js (Native GPS & Haptic access)
 - **Styling**: Modern CSS3 (Mobile-first, glassmorphism, responsive grid architecture)
 - **Animation**: Framer Motion for premium page transitions
@@ -73,14 +74,22 @@ cd GroupTrace
 npm install
 ```
 
-### 3. Environment Variables
-Create a `.env` file in the root:
-```env
-VITE_SUPABASE_URL=your_supabase_url
-VITE_SUPABASE_ANON_KEY=your_anon_key
+### 3. Run the Relay
+```bash
+cd relay && npm install
+npm run dev            # local relay on http://127.0.0.1:8787
+# or deploy it (free Cloudflare account):
+npx wrangler login && npm run deploy   # prints https://grouptrace-relay.<you>.workers.dev
 ```
 
-### 4. Run Development Server
+### 4. Environment Variables
+Create a `.env` file in the root (see `.env.example`):
+```env
+VITE_RELAY_URL=http://127.0.0.1:8787
+```
+Use the deployed `https://…workers.dev` URL for builds that run on a phone.
+
+### 5. Run Development Server
 ```bash
 npm run dev
 ```
@@ -91,7 +100,7 @@ npm run dev
 
 - **Battery Optimization**: Adaptive GPS polling based on movement and battery levels.
 - **Privacy First**: Ephemeral session data. Broadcast modes include "Full Sharing," "Organizer Only," and "Anonymous."
-- **Low Latency**: Built on Supabase Realtime for sub-100ms position updates.
+- **Simple sync**: one small HTTPS request per sync interval sends your position and returns the group's, so the radio sleeps in between. Noisy GPS fixes are filtered and smoothed on the device.
 
 ---
 

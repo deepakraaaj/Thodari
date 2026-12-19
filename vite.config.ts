@@ -16,7 +16,6 @@ export default defineConfig({
       output: {
         manualChunks: {
           maplibre: ['maplibre-gl'],
-          supabase: ['@supabase/supabase-js'],
           vendor: ['react', 'react-dom', 'react-router-dom', 'zustand'],
         },
       },

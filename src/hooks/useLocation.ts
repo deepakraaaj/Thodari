@@ -33,7 +33,6 @@ export function useLocation() {
 
     startTracking({
       roomId:   activeRoom.id,
-      userId:   user.id,
       settings: activeRoom.settings,
       privacy:  rideSetup.privacyMode,
       onPositionUpdate,

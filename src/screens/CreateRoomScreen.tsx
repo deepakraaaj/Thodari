@@ -1,18 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { supabase } from '../services/supabaseClient';
+import { createRoom, ROOM_CODE_ALPHABET } from '../services/relayClient';
+import { getContextDefaults } from '../utils/contextDefaults';
 import { CONTEXT_META } from '../types';
 import type { GroupContext } from '../types';
 import { Icon } from '../components/ui/Icon';
 
 function generateRoomCode(): string {
-  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const letter = letters[Math.floor(Math.random() * letters.length)];
-  const digits = Array.from({ length: 4 }, () =>
-    Math.floor(Math.random() * 10)
-  ).join('');
-  return letter + digits;
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
 }
 
 type Step = 'setup' | 'details' | 'share';
@@ -43,75 +40,33 @@ export function CreateRoomScreen() {
         throw new Error('Please enter a room name (at least 2 characters)');
       }
 
-      let code = generateRoomCode();
-      let retries = 5;
-
-      // Try to generate a unique code
-      while (retries > 0) {
-        const { data: existing } = await supabase
-          .from('rooms')
-          .select('id')
-          .eq('code', code)
-          .maybeSingle();
-
-        if (!existing) break;
-        code = generateRoomCode();
-        retries--;
+      // Codes are random; on the rare clash the relay says 409 and we retry.
+      let room = null;
+      for (let tries = 0; tries < 5 && !room; tries++) {
+        room = await createRoom(generateRoomCode(), roomName.trim(), context, user.id);
       }
-
-      if (retries === 0) {
-        throw new Error('Failed to generate unique room code');
-      }
-
-      // Create room
-      const { data: roomData, error: roomError } = await supabase
-        .from('rooms')
-        .insert({
-          code,
-          name: roomName.trim(),
-          context,
-          organizer_id: user.id,
-          is_active: true,
-        })
-        .select()
-        .single();
-
-      if (roomError) throw roomError;
-
-      // Add organizer as member
-      const { error: memberError } = await supabase
-        .from('room_members')
-        .insert({
-          room_id: roomData.id,
-          user_id: user.id,
-          role: 'organizer',
-        });
-
-      if (memberError) throw memberError;
+      if (!room) throw new Error('Failed to generate unique room code');
+      const code = room.code;
 
       // Update local state
       setRoomCode(code);
-      setRoomId(roomData.id);
+      setRoomId(code);
       setStep('share');
 
       setActiveRoom({
-        id: roomData.id,
+        id: code,
         code,
-        name: roomData.name,
+        name: room.name,
         context,
         organizer_id: user.id,
-        settings: roomData.settings || {
-          separationThresholdMeters: 100,
-          syncThresholdMeters: 20,
-          syncThresholdSeconds: 30,
-        },
+        settings: getContextDefaults(context),
         myRole: 'organizer',
       });
 
       addRoomToList({
-        id: roomData.id,
+        id: code,
         code,
-        name: roomData.name,
+        name: room.name,
         context,
         myRole: 'organizer',
         last_seen_at: new Date().toISOString(),

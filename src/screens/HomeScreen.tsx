@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { supabase } from '../services/supabaseClient';
+import { getRoom } from '../services/relayClient';
+import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
-import type { AppUser } from '../types';
+import type { AppUser, RoomListItem } from '../types';
 
 const AVATAR_COLORS = [
   '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
@@ -51,18 +52,7 @@ export function HomeScreen() {
       const avatarColor = getRandomColor();
       const displayName = name.trim();
 
-      // Create user in Supabase
-      const { error: userError } = await supabase
-        .from('users')
-        .upsert({
-          id: userId,
-          display_name: displayName,
-          avatar_color: avatarColor,
-        });
-
-      if (userError) throw userError;
-
-      // Update local state
+      // Profile lives on this device only; it travels with each location sync.
       const newUser: AppUser = {
         id: userId,
         display_name: displayName,
@@ -78,6 +68,30 @@ export function HomeScreen() {
       setNameError(msg);
     } finally {
       setNameLoading(false);
+    }
+  };
+
+  const resumeRoom = async (item: RoomListItem) => {
+    try {
+      const room = await getRoom(item.code);
+      if (!room) {
+        alert('This room no longer exists.');
+        return;
+      }
+      useAppStore.setState({
+        activeRoom: {
+          id: room.code,
+          code: room.code,
+          name: room.name,
+          context: room.context,
+          organizer_id: room.organizerId,
+          settings: getContextDefaults(room.context),
+          myRole: item.myRole,
+        },
+      });
+      navigate('/ride-setup');
+    } catch (err) {
+      console.error('[HomeScreen] Failed to resume room:', err);
     }
   };
 
@@ -147,33 +161,7 @@ export function HomeScreen() {
                 <h2 className="section-title">Resume</h2>
                 <button
                   className="resume-card"
-                  onClick={async () => {
-                    try {
-                      // Fetch full room data including settings
-                      const { data: roomData } = await supabase
-                        .from('rooms')
-                        .select('*')
-                        .eq('id', lastRoom.id)
-                        .single();
-
-                      if (roomData) {
-                        useAppStore.setState({
-                          activeRoom: {
-                            id: roomData.id,
-                            code: roomData.code,
-                            name: roomData.name,
-                            context: roomData.context,
-                            organizer_id: roomData.organizer_id,
-                            settings: roomData.settings,
-                            myRole: lastRoom.myRole,
-                          },
-                        });
-                        navigate('/ride-setup');
-                      }
-                    } catch (err) {
-                      console.error('[HomeScreen] Failed to resume room:', err);
-                    }
-                  }}
+                  onClick={() => resumeRoom(lastRoom)}
                 >
                   <div className="resume-badge">Last Used</div>
                   <div className="room-info-resume">
@@ -194,33 +182,7 @@ export function HomeScreen() {
                     <button
                       key={room.id}
                       className="room-card"
-                      onClick={async () => {
-                        try {
-                          // Fetch full room data including settings
-                          const { data: roomData } = await supabase
-                            .from('rooms')
-                            .select('*')
-                            .eq('id', room.id)
-                            .single();
-
-                          if (roomData) {
-                            useAppStore.setState({
-                              activeRoom: {
-                                id: roomData.id,
-                                code: roomData.code,
-                                name: roomData.name,
-                                context: roomData.context,
-                                organizer_id: roomData.organizer_id,
-                                settings: roomData.settings,
-                                myRole: room.myRole,
-                              },
-                            });
-                            navigate('/ride-setup');
-                          }
-                        } catch (err) {
-                          console.error('[HomeScreen] Failed to resume room:', err);
-                        }
-                      }}
+                      onClick={() => resumeRoom(room)}
                     >
                       <div className="room-card-header">
                         <h3>{room.name}</h3>

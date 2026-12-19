@@ -41,10 +41,6 @@ interface AppState {
   pins: GroupPin[];
   messages: GroupMessage[];
 
-  // Offline sync
-  offlineQueueLength: number;
-  isFlushing: boolean;
-
   // UI flags
   isAlertsMuted: boolean;
   alertPreference: AlertPreference;
@@ -79,10 +75,6 @@ interface AppState {
   setMessages: (msgs: GroupMessage[]) => void;
   addMessage: (msg: GroupMessage) => void;
 
-  // Actions — offline
-  setOfflineQueueLength: (n: number) => void;
-  setIsFlushing: (v: boolean) => void;
-
   // Actions — UI
   setAlertsMuted: (v: boolean) => void;
   setAlertPreference: (pref: AlertPreference) => void;
@@ -114,8 +106,6 @@ export const useAppStore = create<AppState>()(
       activeTrip:         null,
       pins:               [],
       messages:           [],
-      offlineQueueLength: 0,
-      isFlushing:         false,
       isAlertsMuted:      false,
       alertPreference:    'haptic',
 
@@ -148,9 +138,6 @@ export const useAppStore = create<AppState>()(
       addMessage:  (msg)  =>
         set((s) => ({ messages: [msg, ...s.messages].slice(0, 200) })),
 
-      setOfflineQueueLength: (n) => set({ offlineQueueLength: n }),
-      setIsFlushing:         (v) => set({ isFlushing: v }),
-
       setAlertsMuted:      (v)    => set({ isAlertsMuted: v }),
       setAlertPreference:  (pref) => set({ alertPreference: pref }),
 
@@ -164,8 +151,6 @@ export const useAppStore = create<AppState>()(
           activeTrip:         null,
           pins:               [],
           messages:           [],
-          offlineQueueLength: 0,
-          isFlushing:         false,
           rideSetup:          DEFAULT_RIDE_SETUP,
         }),
     }),

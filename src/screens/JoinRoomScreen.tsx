@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { supabase } from '../services/supabaseClient';
-import type { GroupContext } from '../types';
+import { getRoom, ROOM_CODE_RE } from '../services/relayClient';
+import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
 
 export function JoinRoomScreen() {
@@ -25,62 +25,38 @@ export function JoinRoomScreen() {
     try {
       const upperCode = code.toUpperCase().trim();
 
-      if (!upperCode || upperCode.length !== 5) {
-        throw new Error('Please enter a 5-character room code');
+      if (!upperCode || upperCode.length !== 6) {
+        throw new Error('Please enter a 6-character room code');
       }
 
-      if (!/^[A-Z]\d{4}$/.test(upperCode)) {
-        throw new Error('Invalid code format (e.g., K7392)');
+      if (!ROOM_CODE_RE.test(upperCode)) {
+        throw new Error('Invalid code format (e.g., K7P3XA)');
       }
 
-      // Find room by code
-      const { data: roomData, error: fetchError } = await supabase
-        .from('rooms')
-        .select('id, code, name, context, organizer_id, settings, is_active')
-        .eq('code', upperCode)
-        .eq('is_active', true)
-        .maybeSingle();
-
-      if (fetchError) throw fetchError;
-      if (!roomData) {
+      const room = await getRoom(upperCode);
+      if (!room) {
         throw new Error('Room not found. Check the code and try again.');
       }
 
-      // Add user as member
-      const { error: memberError } = await supabase
-        .from('room_members')
-        .upsert({
-          room_id: roomData.id,
-          user_id: user.id,
-          role: 'member',
-          last_seen_at: new Date().toISOString(),
-        }, { onConflict: 'room_id,user_id' });
-
-      if (memberError) throw memberError;
-
-      // Update local state
+      const myRole = room.organizerId === user.id ? 'organizer' : 'member';
       setActiveRoom({
-        id: roomData.id,
-        code: roomData.code,
-        name: roomData.name,
-        context: roomData.context as GroupContext,
-        organizer_id: roomData.organizer_id,
-        settings: roomData.settings || {
-          separationThresholdMeters: 100,
-          syncThresholdMeters: 20,
-          syncThresholdSeconds: 30,
-        },
-        myRole: 'member',
+        id: room.code,
+        code: room.code,
+        name: room.name,
+        context: room.context,
+        organizer_id: room.organizerId,
+        settings: getContextDefaults(room.context),
+        myRole,
       });
 
       addRoomToList({
-        id: roomData.id,
-        code: roomData.code,
-        name: roomData.name,
-        context: roomData.context as GroupContext,
-        myRole: 'member',
+        id: room.code,
+        code: room.code,
+        name: room.name,
+        context: room.context,
+        myRole,
         last_seen_at: new Date().toISOString(),
-        is_active: roomData.is_active,
+        is_active: true,
       });
 
       navigate('/ride-setup');
@@ -109,7 +85,7 @@ export function JoinRoomScreen() {
           <div className="join-header">
             <div className="join-icon"><Icon name="key" size={40} /></div>
             <h2>Join a Room</h2>
-            <p>Enter the 5-character code shared by the room organizer</p>
+            <p>Enter the 6-character code shared by the room organizer</p>
           </div>
 
           <form onSubmit={handleJoin} className="join-form">
@@ -117,15 +93,15 @@ export function JoinRoomScreen() {
               <input
                 className="code-input"
                 type="text"
-                placeholder="E.g., K7392"
+                placeholder="E.g., K7P3XA"
                 value={code}
                 onChange={(e) => {
                   const val = e.target.value.toUpperCase();
                   // Allow only letters and numbers
-                  const filtered = val.replace(/[^A-Z0-9]/g, '').slice(0, 5);
+                  const filtered = val.replace(/[^A-Z0-9]/g, '').slice(0, 6);
                   setCode(filtered);
                 }}
-                maxLength={5}
+                maxLength={6}
                 autoFocus
                 autoCapitalize="characters"
                 inputMode="text"
@@ -137,7 +113,7 @@ export function JoinRoomScreen() {
             <button
               className="btn-primary btn-block"
               type="submit"
-              disabled={loading || code.length < 5}
+              disabled={loading || code.length < 6}
             >
               {loading ? 'Joining...' : 'Join Room'}
               <Icon name="arrow-right" size={20} />

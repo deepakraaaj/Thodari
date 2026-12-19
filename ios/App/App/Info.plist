@@ -49,5 +49,9 @@
 	<string>GroupTrace needs your location to show your position to the group.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>GroupTrace needs your location in the background to keep the group updated.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 </dict>
 </plist>

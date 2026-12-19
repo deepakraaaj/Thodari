@@ -218,18 +218,6 @@ export interface GeoSyncState {
 }
 
 // ─────────────────────────────────────────────
-// Offline Queue
-// ─────────────────────────────────────────────
-
-export interface QueuedLocationUpdate {
-  id: string;
-  groupId: string;
-  userId: string;
-  position: RawPosition;
-  queuedAt: number;
-}
-
-// ─────────────────────────────────────────────
 // Pins & Messages (enriched)
 // ─────────────────────────────────────────────
 

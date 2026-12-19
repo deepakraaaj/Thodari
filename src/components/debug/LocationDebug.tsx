@@ -1,40 +1,10 @@
-import { useEffect, useState } from 'react';
 import { useAppStore } from '../../stores/appStore';
-import { supabase } from '../../services/supabaseClient';
-import type { DbRoomLocation } from '../../types';
 
 export function LocationDebug() {
   const myPosition = useAppStore((s) => s.myPosition);
   const user = useAppStore((s) => s.user);
   const activeRoom = useAppStore((s) => s.activeRoom);
   const groupState = useAppStore((s) => s.groupState);
-
-  const [dbLocations, setDbLocations] = useState<DbRoomLocation[]>([]);
-  const [lastChecked, setLastChecked] = useState<number>(Date.now());
-
-  useEffect(() => {
-    if (!activeRoom || !user) return;
-
-    const checkDB = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('room_locations')
-          .select('*')
-          .eq('room_id', activeRoom.id)
-          .order('updated_at', { ascending: false });
-
-        if (error) throw error;
-        setDbLocations(data || []);
-        setLastChecked(Date.now());
-      } catch (err) {
-        console.error('[LocationDebug] Failed to fetch DB locations:', err);
-      }
-    };
-
-    const interval = setInterval(checkDB, 2000);
-    checkDB();
-    return () => clearInterval(interval);
-  }, [activeRoom?.id, user?.id]);
 
   if (!user || !activeRoom || !myPosition) {
     return (
@@ -50,34 +20,13 @@ export function LocationDebug() {
   return (
     <div className="location-debug">
       <div className="debug-card">
-        <h3>📍 MY POSITION (Browser Geolocation)</h3>
+        <h3>📍 MY POSITION (filtered)</h3>
         <code>
           Lat: {myPosition.lat.toFixed(6)}<br />
           Lng: {myPosition.lng.toFixed(6)}<br />
           Accuracy: {myPosition.accuracy?.toFixed(1)}m<br />
           Timestamp: {new Date(myPosition.timestamp).toLocaleTimeString()}
         </code>
-      </div>
-
-      <div className="debug-card">
-        <h3>🗄️ DATABASE RECORD (My Location)</h3>
-        {dbLocations.find((l) => l.user_id === user.id) ? (
-          <code>
-            {(() => {
-              const myLoc = dbLocations.find((l) => l.user_id === user.id)!;
-              return (
-                <>
-                  Lat: {myLoc.latitude.toFixed(6)}<br />
-                  Lng: {myLoc.longitude.toFixed(6)}<br />
-                  Accuracy: {myLoc.accuracy?.toFixed(1)}m<br />
-                  Updated: {new Date(myLoc.updated_at).toLocaleTimeString()}
-                </>
-              );
-            })()}
-          </code>
-        ) : (
-          <span style={{ color: '#ef4444' }}>❌ Not in database!</span>
-        )}
       </div>
 
       <div className="debug-card">
@@ -97,20 +46,6 @@ export function LocationDebug() {
         ) : (
           <span style={{ color: '#ef4444' }}>❌ No members in group state</span>
         )}
-      </div>
-
-      <div className="debug-card">
-        <h3>🔄 ALL DATABASE LOCATIONS</h3>
-        <small>Last checked: {new Date(lastChecked).toLocaleTimeString()}</small>
-        <div style={{ maxHeight: '200px', overflowY: 'auto', marginTop: '8px' }}>
-          {dbLocations.map((loc) => (
-            <div key={loc.user_id} style={{ fontSize: '11px', marginBottom: '8px', padding: '8px', background: 'rgba(255,255,255,0.03)', borderRadius: '6px' }}>
-              <strong>{loc.user_id.slice(0, 8)}</strong><br />
-              {loc.latitude.toFixed(6)}, {loc.longitude.toFixed(6)}<br />
-              <span style={{ color: 'rgba(255,255,255,0.5)' }}>{new Date(loc.updated_at).toLocaleTimeString()}</span>
-            </div>
-          ))}
-        </div>
       </div>
 
       <style>{`
