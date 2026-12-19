@@ -8,8 +8,8 @@
 import { CapacitorHttp } from '@capacitor/core';
 import type { GroupContext } from '../types';
 
-const BASE = ((import.meta.env.VITE_RELAY_URL as string | undefined) ?? '').replace(/\/$/, '');
-if (!BASE) throw new Error('Missing VITE_RELAY_URL. Copy .env.example → .env and set it.');
+export const RELAY_URL = ((import.meta.env.VITE_RELAY_URL as string | undefined) ?? '').replace(/\/$/, '');
+if (!RELAY_URL) throw new Error('Missing VITE_RELAY_URL. Copy .env.example → .env and set it.');
 
 /** Unambiguous characters only (no 0/O, 1/I/L). Must match CODE_RE in relay/. */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -71,7 +71,7 @@ export interface SyncLoc {
 
 async function request(method: 'GET' | 'POST', path: string, data?: unknown) {
   const res = await CapacitorHttp.request({
-    url: BASE + path,
+    url: RELAY_URL + path,
     method,
     headers: { 'Content-Type': 'application/json' },
     data,

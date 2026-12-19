@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { useAppStore } from './stores/appStore';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -15,8 +17,32 @@ function NeedsUser({ children }: { children: ReactNode }) {
   return user ? <>{children}</> : <Navigate to={`/welcome${search}`} replace />;
 }
 
+/** Invite links (https://…/j/CODE or thodari://join/CODE) open the app; send them to the join flow. */
+function useInviteLinks() {
+  const navigate = useNavigate();
+  const navRef = useRef(navigate);
+  navRef.current = navigate;
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let last = '';
+    const open = (url?: string) => {
+      const code = url?.match(/(?:\/j\/|join\/)([A-Za-z0-9]{6})/)?.[1]?.toUpperCase();
+      if (!code || url === last) return;
+      last = url!;
+      const { user, activeRoom } = useAppStore.getState();
+      if (activeRoom?.code === code) navRef.current('/active-ride'); // already riding with them
+      else navRef.current(user ? `/join?code=${code}` : `/welcome?join=${code}`);
+    };
+    // Runs once: getLaunchUrl keeps returning the launch link, so re-running would re-open it.
+    CapApp.getLaunchUrl().then((r) => open(r?.url));
+    const sub = CapApp.addListener('appUrlOpen', (e) => open(e.url));
+    return () => { sub.then((h) => h.remove()); };
+  }, []);
+}
+
 export function App() {
   const location = useLocation();
+  useInviteLinks();
   return (
     <div className="page-in" key={location.pathname}>
       <Routes location={location}>
