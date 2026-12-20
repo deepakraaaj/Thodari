@@ -71,7 +71,8 @@ export function computeGroupState(
       if (nearest === null || d < nearest) nearest = d;
     }
 
-    if (nearest !== null && nearest <= settings.separationThresholdMeters) joined.add(m.user.id);
+    // Joined = actually together (not just inside the 'falling behind' band on the way in)
+    if (nearest !== null && nearest <= settings.separationThresholdMeters * 0.7) joined.add(m.user.id);
     const status: MemberStatus = computeMemberStatus(
       nearest,
       settings.separationThresholdMeters,

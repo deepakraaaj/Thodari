@@ -18,9 +18,10 @@ interface Props {
   onPause: () => void;
   onResume: () => void;
   onEnd: () => void;
+  onFriends: () => void;
 }
 
-export function RideSettingsSheet({ onClose, onPause, onResume, onEnd }: Props) {
+export function RideSettingsSheet({ onClose, onPause, onResume, onEnd, onFriends }: Props) {
   const alertPreference = useAppStore((s) => s.alertPreference);
   const setAlertPreference = useAppStore((s) => s.setAlertPreference);
   const isPaused = useAppStore((s) => s.isPaused);
@@ -28,6 +29,8 @@ export function RideSettingsSheet({ onClose, onPause, onResume, onEnd }: Props) 
   const destination = useAppStore((s) => s.destination);
   const setDestination = useAppStore((s) => s.setDestination);
   const navigate = useNavigate();
+  const friendWatch = useAppStore((s) => s.friendWatch);
+  const meetPoint = useAppStore((s) => s.meetPoint);
 
   const pick = (mode: AlertPreference) => {
     setAlertPreference(mode);
@@ -87,6 +90,17 @@ export function RideSettingsSheet({ onClose, onPause, onResume, onEnd }: Props) 
           <Icon name="x" size={18} /> Remove wake-up alarm
         </button>
       )}
+
+      <button className="gt-tile" style={{ marginTop: 10 }} onClick={onFriends}>
+        <span className="gt-tile-icon"><Icon name="bell" size={24} weight="duotone" /></span>
+        <span style={{ flex: 1 }}>
+          <span className="gt-tile-title" style={{ display: 'block' }}>{friendWatch ? 'Friend alerts on' : 'Alert me as friends get close'}</span>
+          <span className="gt-tile-desc" style={{ display: 'block' }}>
+            {friendWatch ? `${friendWatch.breakpointsM.length} alerts on the way to ${meetPoint?.name ?? 'you'}` : 'A different sound at each distance'}
+          </span>
+        </span>
+        <Icon name="chevron-right" size={18} color="#B9C3BE" />
+      </button>
 
       <button className="gt-btn gt-btn--ghost" style={{ marginTop: 18, color: 'var(--gt-warn-d)' }} onClick={() => setConfirmEnd(true)}>
         <Icon name="flag" size={20} /> End ride

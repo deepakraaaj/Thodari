@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
 import { useGroupRealtime } from '../hooks/useGroupRealtime';
 import { useLocation as useRideLocation } from '../hooks/useLocation';
@@ -11,6 +11,7 @@ import { SeparationAlert } from '../components/awareness/SeparationAlert';
 import { PushToTalk } from '../components/communication/PushToTalk';
 import { RiderSheet } from '../components/ride/RiderSheet';
 import { RideSettingsSheet } from '../components/ride/RideSettingsSheet';
+import { FriendAlertSheet } from '../components/ride/FriendAlertSheet';
 import { Icon } from '../components/ui/Icon';
 import { AvatarStack } from '../components/ui/kit';
 import { haversineMeters, formatDistance } from '../utils/math';
@@ -27,12 +28,17 @@ export function ActiveRideScreen() {
   const isPaused = useAppStore((s) => s.isPaused);
   const setLastRide = useAppStore((s) => s.setLastRide);
   const destination = useAppStore((s) => s.destination);
+  const friendWatch = useAppStore((s) => s.friendWatch);
+  const meetPoint = useAppStore((s) => s.meetPoint);
+  const [params, setParams] = useSearchParams();
   const { members } = useGroupState();
   const { stop, pause5Min, resume } = useRideLocation();
   const finishStats = useRideStats();
   useGroupRealtime();
 
-  const [sheet, setSheet] = useState<'riders' | 'settings' | null>(null);
+  // ?sheet=friends: back from pinning the meeting point on the map
+  const [sheet, setSheet] = useState<'riders' | 'settings' | 'friends' | null>(params.get('sheet') === 'friends' ? 'friends' : null);
+  useEffect(() => { if (params.has('sheet')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [following, setFollowing] = useState(true);
   const [recenter, setRecenter] = useState(0);
   // How far down the status chip + alert card reach, so the map keeps riders visible below them
@@ -96,12 +102,27 @@ export function ActiveRideScreen() {
         <SeparationAlert />
       </div>
 
-      {destination && !destination.rang && (
-        <button className="ride-wake" onClick={() => setSheet('settings')}>
-          <Icon name="alarm" size={16} weight="fill" />
-          {myPosition ? `${formatDistance(haversineMeters(myPosition.lat, myPosition.lng, destination.lat, destination.lng))} to your stop` : 'Wake-up alarm on'}
-        </button>
-      )}
+      <div className="ride-chips">
+        {destination && !destination.rang && (
+          <button className="ride-wake" onClick={() => setSheet('settings')}>
+            <Icon name="alarm" size={16} weight="fill" />
+            {myPosition ? `${formatDistance(haversineMeters(myPosition.lat, myPosition.lng, destination.lat, destination.lng))} to your stop` : 'Wake-up alarm on'}
+          </button>
+        )}
+        {friendWatch && others
+          .filter((m) => friendWatch.friendIds.includes(m.userId) && (friendWatch.fired[m.userId] ?? 0) < friendWatch.breakpointsM.length)
+          .map((m) => {
+            const target = meetPoint ?? myPosition;
+            const staleMin = Math.floor((Date.now() - m.timestamp) / 60000);
+            const text = staleMin >= 2 ? `last seen ${staleMin} min ago`
+              : target ? `${formatDistance(haversineMeters(m.lat, m.lng, target.lat, target.lng))} to meeting point` : 'on the way';
+            return (
+              <button key={m.userId} className="ride-wake" onClick={() => setSheet('friends')}>
+                <Icon name="bell" size={16} weight="fill" /> {first(m)} · {text}
+              </button>
+            );
+          })}
+      </div>
 
       <div className="ride-dock">
         <button className="ride-riders" onClick={() => setSheet('riders')} aria-label="See all riders">
@@ -120,8 +141,9 @@ export function ActiveRideScreen() {
 
       {sheet === 'riders' && <RiderSheet onClose={() => setSheet(null)} />}
       {sheet === 'settings' && (
-        <RideSettingsSheet onClose={() => setSheet(null)} onPause={pause5Min} onResume={resume} onEnd={endRide} />
+        <RideSettingsSheet onClose={() => setSheet(null)} onPause={pause5Min} onResume={resume} onEnd={endRide} onFriends={() => setSheet('friends')} />
       )}
+      {sheet === 'friends' && <FriendAlertSheet onClose={() => setSheet(null)} />}
 
       <style>{`
         .ride { position: relative; height: 100%; overflow: hidden; background: #EEF1EC; }
@@ -148,7 +170,8 @@ export function ActiveRideScreen() {
         .ride-riders-count { font-weight: 900; font-size: 15px; }
         .ride-recenter { justify-self: end; margin-bottom: 22px; }
         .ride-recenter--on { color: var(--gt-mute); }
-        .ride-wake { position: absolute; z-index: 10; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 132px); display: inline-flex; align-items: center; gap: 6px;
+        .ride-chips { position: absolute; z-index: 10; left: 14px; right: 14px; bottom: calc(var(--safe-bottom) + 132px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+        .ride-wake { pointer-events: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px;
           padding: 8px 14px; border-radius: 99px; background: var(--gt-ink); color: #fff; font-weight: 900; font-size: 13.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(17,32,26,.22); }
         .ride-wake svg { color: var(--gt-sun); }
         .ride .ptt-label { background: rgba(255,255,255,.92); padding: 3px 10px; border-radius: 99px; }

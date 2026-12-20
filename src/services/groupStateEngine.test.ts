@@ -33,6 +33,11 @@ describe('joining before separation', () => {
     expect(status(s, 'ravi')).toBe('separated');
   });
 
+  test('arriving rider inside the threshold but not yet together is still coming, not falling behind', () => {
+    const s = computeGroupState([rider('me', 0), rider('ravi', 400)], settings, 'biker', new Map(), new Set());
+    expect(status(s, 'ravi')).toBe('coming');
+  });
+
   test('riders together from the start behave as before', () => {
     const s = computeGroupState([rider('me', 0), rider('ravi', 100)], settings, 'biker', new Map(), new Set());
     expect(status(s, 'ravi')).toBe('together');
