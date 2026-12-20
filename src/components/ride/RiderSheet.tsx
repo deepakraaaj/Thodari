@@ -12,6 +12,7 @@ const STATUS: Record<MemberStatus, { label: string; cls: string; rank: number }>
   separated: { label: 'Separated', cls: 'gt-pill--warn', rank: 0 },
   slow: { label: 'Falling behind', cls: 'gt-pill--slow', rank: 1 },
   together: { label: 'With group', cls: 'gt-pill--ok', rank: 2 },
+  coming: { label: 'On the way', cls: 'gt-pill--ok', rank: 2 },
   offline: { label: 'No signal', cls: 'gt-pill--off', rank: 3 },
 };
 

@@ -25,7 +25,8 @@ export type PrivacyMode = 'full' | 'organizer_only' | 'anonymous';
 
 export type AlertPreference = 'haptic' | 'voice' | 'silent';
 
-export type MemberStatus = 'together' | 'slow' | 'separated' | 'offline';
+/** coming = hasn't met up with the group yet, so can't be separated from it */
+export type MemberStatus = 'together' | 'slow' | 'separated' | 'offline' | 'coming';
 
 export type DeliveryStatus = 'en_route' | 'at_location' | 'delayed' | 'done';
 

@@ -329,7 +329,8 @@ const VISIBLE_SYNC_MS = 10_000;
 function canRelax(): boolean {
   if (secondsSince(_syncState.lastMovedTime) <= STATIONARY_THRESHOLD_SECONDS) return false;
   const members = useAppStore.getState().groupState?.members ?? [];
-  return !members.some((m) => m.status === 'separated' || m.status === 'slow');
+  // 'coming': someone travelling to meet us; keep their distance (and friend alerts) prompt
+  return !members.some((m) => m.status === 'separated' || m.status === 'slow' || m.status === 'coming');
 }
 
 function heartbeat(): void {

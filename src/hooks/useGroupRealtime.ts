@@ -43,12 +43,15 @@ export function useGroupRealtime() {
   const setGroupState = useAppStore((s) => s.setGroupState);
   // userId → when they stopped moving (kept across syncs to say "stopped 4 min")
   const stoppedSince  = useRef<Map<string, number>>(new Map());
+  // Riders who have met up with the group at least once; before that they're "on the way"
+  const joined        = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!activeRoom || !user) return;
     const { id: roomId, settings, context } = activeRoom;
 
     stoppedSince.current.clear();
+    joined.current.clear();
     const unsubscribe = onMembers((members) => {
       for (const m of members) {
         const stopped = m.spd !== null && m.spd < STOPPED_SPEED_MS;
@@ -56,7 +59,7 @@ export function useGroupRealtime() {
         else if (!stoppedSince.current.has(m.id)) stoppedSince.current.set(m.id, m.ts);
       }
       setGroupState(computeGroupState(
-        members.map((m) => toRawMember(roomId, m)), settings, context, stoppedSince.current
+        members.map((m) => toRawMember(roomId, m)), settings, context, stoppedSince.current, joined.current
       ));
       checkFriends(useAppStore.getState().groupState?.members ?? []);
     });

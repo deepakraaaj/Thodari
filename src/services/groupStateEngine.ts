@@ -27,7 +27,9 @@ export function computeGroupState(
   members: RawMemberData[],
   settings: GroupSettings,
   _context: GroupContext,
-  stoppedSince: Map<string, number> = new Map()
+  stoppedSince: Map<string, number> = new Map(),
+  /** Riders who have been with the group at least once (kept by the caller, updated here). */
+  joined: Set<string> = new Set()
 ): GroupState {
   if (members.length === 0) {
     return {
@@ -69,10 +71,12 @@ export function computeGroupState(
       if (nearest === null || d < nearest) nearest = d;
     }
 
+    if (nearest !== null && nearest <= settings.separationThresholdMeters) joined.add(m.user.id);
     const status: MemberStatus = computeMemberStatus(
       nearest,
       settings.separationThresholdMeters,
-      m.location.updated_at
+      m.location.updated_at,
+      joined.has(m.user.id)
     );
 
     return {
@@ -118,12 +122,15 @@ export function computeGroupState(
 function computeMemberStatus(
   nearestMeters: number | null,
   threshold: number,
-  isoTimestamp: string
+  isoTimestamp: string,
+  hasJoined: boolean
 ): MemberStatus {
   const age = Date.now() - new Date(isoTimestamp).getTime();
 
   if (age > OFFLINE_LABEL_THRESHOLD_MS) return 'offline';
   if (nearestMeters === null) return 'together'; // riding alone: nothing to separate from
+  // Still travelling to meet the group (e.g. joined the ride from home): not separated
+  if (!hasJoined) return 'coming';
   if (nearestMeters > threshold) return 'separated';
   if (nearestMeters > threshold * 0.7) return 'slow';
   return 'together';

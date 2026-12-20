@@ -171,6 +171,10 @@ function describe(others: MemberLocation[], me: { lat: number; lng: number } | n
   if (slow.length === 1) return { tone: 'slow', text: `${first(slow[0])} is falling behind` };
   if (slow.length > 1) return { tone: 'slow', text: `${slow.length} riders are falling behind` };
 
+  const coming = others.filter((m) => m.status === 'coming');
+  if (coming.length === 1) return { tone: 'ok', text: `${first(coming[0])} is on the way${me ? ` · ${formatDistance(haversineMeters(me.lat, me.lng, coming[0].lat, coming[0].lng))}` : ''}` };
+  if (coming.length > 1) return { tone: 'ok', text: `${coming.length} riders on the way` };
+
   const live = others.filter((m) => m.status !== 'offline');
   if (live.length === 0) return { tone: 'idle', text: 'Your group has no signal right now' };
   return { tone: 'ok', text: live.length === 1 ? `You and ${first(live[0])} are together` : `All ${live.length + 1} of you together` };
