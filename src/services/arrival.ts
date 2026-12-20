@@ -30,9 +30,9 @@ export function checkArrival(pos: RawPosition): void {
   startAlarm('Wake up, you\u2019re almost there', `${formatDistance(left)} to ${where}`);
 }
 
-export function startAlarm(title: string, body: string): void {
+export function startAlarm(title: string, body: string, action?: string): void {
   if (Capacitor.isNativePlatform()) {
-    RidePermissions.startAlarm({ title, body }).catch(() => {});
+    RidePermissions.startAlarm({ title, body, action }).catch(() => {});
   } else {
     navigator.vibrate?.([800, 600, 800, 600, 800]);
   }

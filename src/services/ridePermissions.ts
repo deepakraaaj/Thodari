@@ -10,7 +10,9 @@ export const RidePermissions = registerPlugin<{
   ensureBatteryExemption(): Promise<{ granted: boolean }>;
   notifyAlert(options: { title: string; body: string; id?: number }): Promise<void>;
   /** Wake-up alarm: alarm tone + vibration + full-screen notice until stopped. */
-  startAlarm(options: { title: string; body: string }): Promise<void>;
+  startAlarm(options: { title: string; body: string; action?: string }): Promise<void>;
+  /** Friend alert: short chime at alarm volume (1 = single, 2 = double) + notification. */
+  friendChime(options: { level: 1 | 2; title: string; body: string; id: number }): Promise<void>;
   stopAlarm(): Promise<void>;
   isAlarmRinging(): Promise<{ ringing: boolean }>;
   /** Status / navigation bar heights in CSS px (the app draws behind them). */

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { computeGroupState, type RawMemberData } from '../services/groupStateEngine';
 import { broadcastLocation, onMembers } from '../services/locationBroadcast';
+import { checkFriends } from '../services/friendWatch';
 import type { RelayMember } from '../services/relayClient';
 import { useAppStore } from '../stores/appStore';
 import type { MemberRole } from '../types';
@@ -57,6 +58,7 @@ export function useGroupRealtime() {
       setGroupState(computeGroupState(
         members.map((m) => toRawMember(roomId, m)), settings, context, stoppedSince.current
       ));
+      checkFriends(useAppStore.getState().groupState?.members ?? []);
     });
 
     broadcastLocation(roomId, null); // fetch the group right away

@@ -56,6 +56,21 @@ export interface SavedPlace {
   alertM: number;
 }
 
+/** Where I'm meeting watched friends. null in the store = my live position. */
+export interface MeetPoint {
+  lat: number;
+  lng: number;
+  name: string | null;
+}
+
+/** "Alert me as friends get close": who, at which distances, and what has rung so far. */
+export interface FriendWatch {
+  friendIds: string[];
+  breakpointsM: number[];            // descending, 2–3 of them
+  fired: Record<string, number>;     // friendId → breakpoints already passed
+  ringing: { name: string; breakpointM: number } | null; // final alarm showing
+}
+
 interface AppState {
   // Auth
   user: AppUser | null;
@@ -79,6 +94,10 @@ interface AppState {
   // Wake-up alarm (solo trip or inside a ride)
   destination: Destination | null;
   savedPlaces: SavedPlace[];
+
+  // Friend approach alert (inside a ride)
+  meetPoint: MeetPoint | null;
+  friendWatch: FriendWatch | null;
 
   // Trip
   activeTrip: ActiveTrip | null;
@@ -116,6 +135,10 @@ interface AppState {
   // Actions — ride setup
   setRideSetup: (setup: Partial<RideSetup>) => void;
   setPrivacyMode: (mode: PrivacyMode) => void;
+
+  // Actions — friend approach alert
+  setMeetPoint: (p: MeetPoint | null) => void;
+  setFriendWatch: (w: FriendWatch | null) => void;
 
   // Actions — trip
   setActiveTrip: (trip: ActiveTrip | null) => void;
@@ -170,6 +193,8 @@ export const useAppStore = create<AppState>()(
       rideStats:          null,
       destination:        null,
       savedPlaces:        [],
+      meetPoint:          null,
+      friendWatch:        null,
 
       setUser:           (user) => set({ user }),
       setAuthLoading:    (v)    => set({ isAuthLoading: v }),
@@ -207,6 +232,8 @@ export const useAppStore = create<AppState>()(
       setRideStats:        (stats) => set({ rideStats: stats }),
       setDestination:      (d)     => set({ destination: d }),
       savePlace:   (p)  => set((s) => ({ savedPlaces: [p, ...s.savedPlaces.filter((x) => x.label.toLowerCase() !== p.label.toLowerCase())].slice(0, 10) })),
+      setMeetPoint:   (p) => set({ meetPoint: p }),
+      setFriendWatch: (w) => set({ friendWatch: w }),
       removePlace: (id) => set((s) => ({ savedPlaces: s.savedPlaces.filter((x) => x.id !== id) })),
 
       resetRideState: () =>
@@ -220,6 +247,7 @@ export const useAppStore = create<AppState>()(
           pins:               [],
           messages:           [],
           rideSetup:          DEFAULT_RIDE_SETUP,
+          friendWatch:        null,
         }),
     }),
     {
@@ -236,6 +264,8 @@ export const useAppStore = create<AppState>()(
         rideStats: state.rideStats,
         destination: state.destination,
         savedPlaces: state.savedPlaces,
+        meetPoint: state.meetPoint,
+        friendWatch: state.friendWatch,
       }),
     }
   )
