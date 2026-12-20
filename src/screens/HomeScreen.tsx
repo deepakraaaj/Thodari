@@ -30,6 +30,7 @@ export function HomeScreen() {
   const setUser = useAppStore((s) => s.setUser);
   const savedPlaces = useAppStore((s) => s.savedPlaces);
   const setDestination = useAppStore((s) => s.setDestination);
+  const destination = useAppStore((s) => s.destination);
 
   const [opening, setOpening] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -40,8 +41,6 @@ export function HomeScreen() {
     if (!user) { navigate('/welcome' + window.location.search, { replace: true }); return; }
     // A ride that was never ended (app closed or killed): put the rider back in it
     if (useAppStore.getState().activeRoom) { navigate('/active-ride', { replace: true }); return; }
-    // Same for a wake-up alarm that's still set
-    if (useAppStore.getState().destination) { navigate('/trip', { replace: true }); return; }
     // Invite link (?join=CODE): go straight to joining.
     const invite = new URLSearchParams(window.location.search).get('join');
     if (invite) navigate(`/join?code=${encodeURIComponent(invite)}`, { replace: true });
@@ -117,6 +116,16 @@ export function HomeScreen() {
         <button className="gt-btn gt-btn--secondary" onClick={() => navigate('/join')}>
           <Icon name="key" size={20} /> Join with code
         </button>
+        {destination && (
+          <button className="gt-tile" onClick={() => navigate('/trip')}>
+            <span className="gt-tile-icon" style={{ background: 'var(--gt-sun-soft)', color: 'var(--gt-sun-d)' }}><Icon name="alarm" size={24} weight="fill" /></span>
+            <span style={{ flex: 1 }}>
+              <span className="gt-tile-title" style={{ display: 'block' }}>Wake-up alarm on</span>
+              <span className="gt-tile-desc" style={{ display: 'block' }}>{destination.name ?? 'Your pinned stop'}. Tap to see it.</span>
+            </span>
+            <Icon name="chevron-right" size={18} color="#B9C3BE" />
+          </button>
+        )}
         <button className="gt-tile home-wake" onClick={() => navigate('/destination')}>
           <span className="gt-tile-icon" style={{ background: 'var(--gt-sun-soft)', color: 'var(--gt-sun-d)' }}><Icon name="alarm" size={24} weight="duotone" /></span>
           <span style={{ flex: 1 }}>

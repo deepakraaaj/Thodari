@@ -347,6 +347,11 @@ function heartbeat(): void {
   else broadcastLocation(_config.roomId, null); // still fetch everyone else
 }
 
+/** True while tracking for a solo wake-up alarm (no ride). */
+export function isSoloTracking(): boolean {
+  return !!_config && _config.roomId === null;
+}
+
 export function getIsTracking(): boolean {
   return _syncState.watchId !== null || _syncState.webWatchId !== null;
 }

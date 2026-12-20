@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { startTracking, stopTracking } from '../services/geoSync';
 import { MapView } from '../components/map/MapView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Icon } from '../components/ui/Icon';
-import { getContextDefaults } from '../utils/contextDefaults';
 import { haversineMeters, formatDistance, etaMinutes } from '../utils/math';
 
 /** Solo "wake me near my stop" trip: no group, nothing sent anywhere, works offline. */
@@ -13,7 +11,6 @@ export function TripScreen() {
   const navigate = useNavigate();
   const destination = useAppStore((s) => s.destination);
   const myPosition = useAppStore((s) => s.myPosition);
-  const setMyPosition = useAppStore((s) => s.setMyPosition);
   const setDestination = useAppStore((s) => s.setDestination);
   const [following, setFollowing] = useState(true);
   const [recenter, setRecenter] = useState(0);
@@ -22,17 +19,6 @@ export function TripScreen() {
   useEffect(() => {
     if (!destination) navigate('/', { replace: true });
   }, [destination, navigate]);
-
-  useEffect(() => {
-    startTracking({
-      roomId: null,
-      settings: getContextDefaults('family'),
-      privacy: 'full',
-      onPositionUpdate: setMyPosition,
-      onSyncFired: () => {},
-    });
-    return () => { stopTracking(); };
-  }, [setMyPosition]);
 
   useEffect(() => {
     const up = () => setOnline(navigator.onLine);
@@ -64,6 +50,7 @@ export function TripScreen() {
 
       <div className="trip-card gt-pop">
         <div className="trip-card-head">
+          <button className="trip-home" onClick={() => navigate('/')} aria-label="Home"><Icon name="arrow-left" size={18} /></button>
           <span className="trip-badge"><Icon name="alarm" size={16} weight="fill" /> Wake-up alarm</span>
           <span className={`trip-net ${online ? '' : 'trip-net--off'}`}>{online ? 'Online' : 'Offline, still working'}</span>
         </div>
@@ -96,6 +83,7 @@ export function TripScreen() {
       <style>{`
         .trip { position: relative; height: 100%; overflow: hidden; background: #EEF1EC; }
         .trip-map { position: absolute; inset: 0; z-index: 0; }
+        .trip-home { display: inline-flex; padding: 4px; margin: -4px 4px -4px -4px; color: var(--gt-ink); }
         .trip-map-fallback { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center; font-weight: 800; color: var(--gt-mute); }
         .trip-card { position: absolute; z-index: 10; top: calc(var(--safe-top) + 12px); left: 14px; right: 14px; background: #fff; border-radius: 24px;
           padding: 16px 18px 18px; box-shadow: 0 10px 28px rgba(17,32,26,.18); }

@@ -12,6 +12,7 @@ import { PostRideScreen } from './screens/PostRideScreen';
 import { DestinationScreen } from './screens/DestinationScreen';
 import { TripScreen } from './screens/TripScreen';
 import { WakeOverlay } from './components/trip/WakeOverlay';
+import { useSoloAlarmTracking } from './hooks/useSoloAlarmTracking';
 
 /** Screens that need a profile send first-timers through onboarding (keeping any invite code). */
 function NeedsUser({ children }: { children: ReactNode }) {
@@ -46,6 +47,7 @@ function useInviteLinks() {
 export function App() {
   const location = useLocation();
   useInviteLinks();
+  useSoloAlarmTracking();
   return (
     <div className="page-in" key={location.pathname}>
       <Routes location={location}>
