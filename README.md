@@ -23,6 +23,7 @@ Thodari is for groups on the move: bike rides, treks, road trips in more than on
 - **Hold to talk.** Send a quick voice note to the whole group without typing.
 - **Invite by link.** Share a link on WhatsApp. Friends with Thodari land straight in the ride; friends without it get a page to download the app.
 - **Wake me near my stop.** Pin any place and pick when to ring (500 m to 10 km, or your own). A loud alarm goes off before you arrive, over the lock screen, with no mobile data needed. Slide to stop. Save regular stops like Home or Office to start with one tap. Made for night buses and trains, alone or in a group ride.
+- **Alert me as friends get close.** Waiting for someone to come to you? Pick them, a meeting point (where you are, a saved place or a pin) and 2 or 3 distances. A single chime, then a double chime, then a full alarm over the lock screen when it's time to leave. Until they've met up with the group they show as "on the way", never "separated".
 - **Works in your pocket.** Location keeps sharing with the screen off, and the app saves battery when the group is calm.
 - **Comes back after a restart.** If the phone closes the app mid-ride, opening it puts you straight back in the ride.
 
