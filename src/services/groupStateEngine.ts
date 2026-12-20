@@ -154,3 +154,12 @@ export function computeDeliveryStatus(
 
   return 'en_route';
 }
+
+let joinedRoom = '';
+let joinedSet = new Set<string>();
+
+/** Who has met up with the group in this ride; survives leaving and re-opening the ride screen. */
+export function joinedFor(roomId: string): Set<string> {
+  if (roomId !== joinedRoom) { joinedRoom = roomId; joinedSet = new Set(); }
+  return joinedSet;
+}

@@ -64,11 +64,25 @@ export interface MeetPoint {
 }
 
 /** "Alert me as friends get close": who, at which distances, and what has rung so far. */
+/** One friend alert: a distance from the meeting point, or a pinned place on their way. */
+export interface Breakpoint {
+  m: number;          // distance from the meeting point (unused when `at` is set)
+  at?: MeetPoint;     // pinned place: fires within PLACE_RADIUS_M of it
+}
+
 export interface FriendWatch {
+  roomId: string;                    // the ride it was set in; dropped on joining another
   friendIds: string[];
-  breakpointsM: number[];            // descending, 2–3 of them
+  breakpoints: Breakpoint[];         // route order, 2–3 of them
   fired: Record<string, number>;     // friendId → breakpoints already passed
-  ringing: { name: string; breakpointM: number } | null; // final alarm showing
+  ringing: { name: string; text: string } | null; // final alarm showing
+}
+
+/** The friend alert sheet's unsaved choices; kept while pinning places on the map. */
+export interface FriendDraft {
+  friendIds: string[];
+  meet: MeetPoint | null;            // null = where I am
+  rows: { km: string; at?: MeetPoint }[];
 }
 
 interface AppState {
@@ -98,6 +112,7 @@ interface AppState {
   // Friend approach alert (inside a ride)
   meetPoint: MeetPoint | null;
   friendWatch: FriendWatch | null;
+  friendDraft: FriendDraft | null;   // not persisted
 
   // Trip
   activeTrip: ActiveTrip | null;
@@ -139,6 +154,7 @@ interface AppState {
   // Actions — friend approach alert
   setMeetPoint: (p: MeetPoint | null) => void;
   setFriendWatch: (w: FriendWatch | null) => void;
+  setFriendDraft: (d: FriendDraft | null) => void;
 
   // Actions — trip
   setActiveTrip: (trip: ActiveTrip | null) => void;
@@ -195,11 +211,16 @@ export const useAppStore = create<AppState>()(
       savedPlaces:        [],
       meetPoint:          null,
       friendWatch:        null,
+      friendDraft:        null,
 
       setUser:           (user) => set({ user }),
       setAuthLoading:    (v)    => set({ isAuthLoading: v }),
 
-      setActiveRoom:     (room) => set({ activeRoom: room }),
+      // Friend alerts belong to the ride they were set in
+      setActiveRoom:     (room) => set((s) => ({
+        activeRoom: room,
+        friendWatch: s.friendWatch && room && s.friendWatch.roomId !== room.id ? null : s.friendWatch,
+      })),
       setRoomList:       (list) => set({ roomList: list }),
       addRoomToList:     (item) =>
         set((s) => ({
@@ -234,6 +255,7 @@ export const useAppStore = create<AppState>()(
       savePlace:   (p)  => set((s) => ({ savedPlaces: [p, ...s.savedPlaces.filter((x) => x.label.toLowerCase() !== p.label.toLowerCase())].slice(0, 10) })),
       setMeetPoint:   (p) => set({ meetPoint: p }),
       setFriendWatch: (w) => set({ friendWatch: w }),
+      setFriendDraft: (d) => set({ friendDraft: d }),
       removePlace: (id) => set((s) => ({ savedPlaces: s.savedPlaces.filter((x) => x.id !== id) })),
 
       resetRideState: () =>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { computeGroupState, type RawMemberData } from './groupStateEngine';
+import { computeGroupState, joinedFor, type RawMemberData } from './groupStateEngine';
 import { getContextDefaults } from '../utils/contextDefaults';
 
 const BASE = { lat: 12.9653, lng: 80.2461 };
@@ -41,5 +41,16 @@ describe('joining before separation', () => {
   test('riders together from the start behave as before', () => {
     const s = computeGroupState([rider('me', 0), rider('ravi', 100)], settings, 'biker', new Map(), new Set());
     expect(status(s, 'ravi')).toBe('together');
+  });
+});
+
+describe('joinedFor', () => {
+  test('keeps who has met up for the same ride across screens', () => {
+    joinedFor('R1').add('ravi');
+    expect(joinedFor('R1').has('ravi')).toBe(true);
+  });
+  test('a different ride starts empty', () => {
+    joinedFor('R1').add('ravi');
+    expect(joinedFor('R2').has('ravi')).toBe(false);
   });
 });

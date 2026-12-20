@@ -4,7 +4,6 @@ import { Capacitor } from '@capacitor/core';
 import { RidePermissions } from '../../services/ridePermissions';
 import { useAppStore } from '../../stores/appStore';
 import { stopAlarm } from '../../services/arrival';
-import { bpLabel } from '../../services/friendWatch';
 import { Icon } from '../ui/Icon';
 
 const KNOB = 62;
@@ -64,7 +63,6 @@ export function WakeOverlay() {
   const setDestination = useAppStore((s) => s.setDestination);
   const friendWatch = useAppStore((s) => s.friendWatch);
   const setFriendWatch = useAppStore((s) => s.setFriendWatch);
-  const meetPoint = useAppStore((s) => s.meetPoint);
   const [nativeRinging, setNativeRinging] = useState(false);
   const rang = !!destination?.rang;
   const friend = rang ? null : friendWatch?.ringing ?? null; // my own stop wins if both ring
@@ -107,8 +105,8 @@ export function WakeOverlay() {
       <div className="wake-rings"><span /><span /><div className="wake-icon"><Icon name="alarm" size={64} weight="fill" /></div></div>
       {friend ? (
         <>
-          <h1 className="wake-title">Time to go</h1>
-          <p className="wake-sub">{friend.name} is {bpLabel(friend.breakpointM)} from<br /><b>{meetPoint?.name ?? 'you'}</b></p>
+          <h1 className="wake-title">Kelambu!</h1>
+          <p className="wake-sub"><b>{friend.text}</b></p>
           <SlideToStop onDone={awake} label="Slide, leaving now" />
         </>
       ) : (

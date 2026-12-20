@@ -96,7 +96,7 @@ export function RideSettingsSheet({ onClose, onPause, onResume, onEnd, onFriends
         <span style={{ flex: 1 }}>
           <span className="gt-tile-title" style={{ display: 'block' }}>{friendWatch ? 'Friend alerts on' : 'Alert me as friends get close'}</span>
           <span className="gt-tile-desc" style={{ display: 'block' }}>
-            {friendWatch ? `${friendWatch.breakpointsM.length} alerts on the way to ${meetPoint?.name ?? 'you'}` : 'A different sound at each distance'}
+            {friendWatch ? `${friendWatch.breakpoints.length} alerts on the way to ${meetPoint?.name ?? 'you'}` : 'A different sound at each distance'}
           </span>
         </span>
         <Icon name="chevron-right" size={18} color="#B9C3BE" />

@@ -110,7 +110,7 @@ export function ActiveRideScreen() {
           </button>
         )}
         {friendWatch && others
-          .filter((m) => friendWatch.friendIds.includes(m.userId) && (friendWatch.fired[m.userId] ?? 0) < friendWatch.breakpointsM.length)
+          .filter((m) => friendWatch.friendIds.includes(m.userId) && (friendWatch.fired[m.userId] ?? 0) < friendWatch.breakpoints.length)
           .map((m) => {
             const target = meetPoint ?? myPosition;
             const staleMin = Math.floor((Date.now() - m.timestamp) / 60000);

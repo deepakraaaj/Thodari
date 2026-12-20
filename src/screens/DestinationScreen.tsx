@@ -17,9 +17,12 @@ export function DestinationScreen() {
   const [params] = useSearchParams();
   const fromRide = params.get('from') === 'ride';
   // ?for=meet: pin where I'll meet friends (friend alerts), not a wake-up stop
+  // ?for=bp&i=N: pin a place on a friend's way (friend alert N). Both write the sheet's draft.
   const forMeet = params.get('for') === 'meet';
-  const meetPoint = useAppStore((s) => s.meetPoint);
-  const setMeetPoint = useAppStore((s) => s.setMeetPoint);
+  const bpIndex = params.get('for') === 'bp' ? Number(params.get('i')) : null;
+  const forFriends = forMeet || bpIndex !== null;
+  const friendDraft = useAppStore((s) => s.friendDraft);
+  const setFriendDraft = useAppStore((s) => s.setFriendDraft);
   const existing = useAppStore((s) => s.destination);
   const myPosition = useAppStore((s) => s.myPosition);
   const setDestination = useAppStore((s) => s.setDestination);
@@ -42,7 +45,7 @@ export function DestinationScreen() {
   // Map with a fixed pin in the middle: the rider moves the map under it
   useEffect(() => {
     if (!boxRef.current || mapRef.current) return;
-    const start = (forMeet ? meetPoint : existing) ?? myPosition;
+    const start = (forMeet ? friendDraft?.meet : bpIndex !== null ? friendDraft?.rows[bpIndex]?.at : existing) ?? myPosition;
     const map = L.map(boxRef.current, {
       center: start ? [start.lat, start.lng] : [20.5937, 78.9629],
       zoom: start ? 14 : 5,
@@ -50,7 +53,7 @@ export function DestinationScreen() {
     });
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
     map.attributionControl.setPrefix(false);
-    if (!forMeet) ringRef.current = L.circle(map.getCenter(), { ...RING_STYLE, radius: alertM, interactive: false }).addTo(map);
+    if (!forFriends) ringRef.current = L.circle(map.getCenter(), { ...RING_STYLE, radius: alertM, interactive: false }).addTo(map);
     const sync = () => {
       ringRef.current?.setLatLng(map.getCenter());
       setCenter(map.getCenter());
@@ -89,7 +92,7 @@ export function DestinationScreen() {
   const fromMe = me && center ? haversineMeters(me.lat, me.lng, center.lat, center.lng) : null;
   // The saved place the pin is sitting on, if any (however the map got there)
   const picked = center ? savedPlaces.find((p) => haversineMeters(p.lat, p.lng, center.lat, center.lng) < 30) ?? null : null;
-  const inside = !forMeet && fromMe !== null && fromMe <= alertM;
+  const inside = !forFriends && fromMe !== null && fromMe <= alertM;
 
   const pickCustom = (v: string) => {
     const clean = v.replace(/[^0-9.]/g, '').slice(0, 5);
@@ -124,14 +127,15 @@ export function DestinationScreen() {
     navigate(fromRide ? '/active-ride' : '/trip', { replace: true });
   };
 
-  const saveMeet = async () => {
+  // Goes into the sheet's draft; nothing changes for real until Start/Update there
+  const saveForFriends = async () => {
     if (!center || saving) return;
     setSaving(true);
     const name = picked?.label ?? await placeName(center.lat, center.lng).catch(() => null);
-    setMeetPoint({ lat: center.lat, lng: center.lng, name });
-    // A new meeting point: distances so far no longer mean anything
-    const w = useAppStore.getState().friendWatch;
-    if (w) useAppStore.getState().setFriendWatch({ ...w, fired: {}, ringing: null });
+    const point = { lat: center.lat, lng: center.lng, name };
+    const d = useAppStore.getState().friendDraft;
+    if (d && forMeet) setFriendDraft({ ...d, meet: point });
+    if (d && bpIndex !== null) setFriendDraft({ ...d, rows: d.rows.map((r, j) => (j === bpIndex ? { km: '', at: point } : r)) });
     navigate('/active-ride?sheet=friends', { replace: true });
   };
 
@@ -147,7 +151,7 @@ export function DestinationScreen() {
 
       <div className="dst-top">
         <button className="gt-icon-btn gt-icon-btn--float" onClick={() => navigate(-1)} aria-label="Back"><Icon name="arrow-left" size={20} /></button>
-        <div className="dst-hint">{forMeet ? 'Move the map to put the pin where you\u2019ll meet' : 'Move the map to put the pin on your stop'}</div>
+        <div className="dst-hint">{forMeet ? 'Move the map to put the pin where you\u2019ll meet' : bpIndex !== null ? 'Put the pin on a place on their way' : 'Move the map to put the pin on your stop'}</div>
       </div>
       <div className="dst-card">
         {savedPlaces.length > 0 && (
@@ -190,7 +194,7 @@ export function DestinationScreen() {
           <div className="dst-from">
             <Icon name="map-pin" size={18} weight="fill" color="var(--gt-ink)" />
             <span style={{ flex: 1 }}>
-              {picked ? picked.label : fromMe === null ? (forMeet ? 'Meeting point' : 'Your stop') : `${formatDistance(fromMe)} from you`}
+              {picked ? picked.label : fromMe === null ? (forMeet ? 'Meeting point' : bpIndex !== null ? 'On their way' : 'Your stop') : `${formatDistance(fromMe)} from you`}
               {picked && fromMe !== null && <span className="dst-from-sub"> · {formatDistance(fromMe)} away</span>}
             </span>
             {picked ? (
@@ -202,9 +206,9 @@ export function DestinationScreen() {
             )}
           </div>
         )}
-        {forMeet ? (
-          <button className="gt-btn gt-btn--primary" style={{ marginTop: 14 }} onClick={saveMeet} disabled={!center || saving}>
-            {saving ? <span className="gt-spinner" /> : <><Icon name="map-pin" size={20} /> Set meeting point</>}
+        {forFriends ? (
+          <button className="gt-btn gt-btn--primary" style={{ marginTop: 14 }} onClick={saveForFriends} disabled={!center || saving}>
+            {saving ? <span className="gt-spinner" /> : <><Icon name="map-pin" size={20} /> {forMeet ? 'Set meeting point' : 'Alert me here'}</>}
           </button>
         ) : (<>
         <div className="gt-label" style={{ margin: '14px 0 8px' }}>Ring when I'm this close</div>
