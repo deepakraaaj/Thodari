@@ -4,13 +4,14 @@ import { Capacitor } from '@capacitor/core';
 import { RidePermissions } from '../../services/ridePermissions';
 import { useAppStore } from '../../stores/appStore';
 import { stopAlarm } from '../../services/arrival';
+import { bpLabel } from '../../services/friendWatch';
 import { Icon } from '../ui/Icon';
 
 const KNOB = 62;
 const PAD = 6;
 
 /** Drag the handle all the way across to stop: easy half-asleep, won't trigger in a pocket. */
-function SlideToStop({ onDone }: { onDone: () => void }) {
+function SlideToStop({ onDone, label = 'Slide to stop' }: { onDone: () => void; label?: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [x, setX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -34,7 +35,7 @@ function SlideToStop({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="slide" ref={trackRef}>
-      <span className="slide-label" style={{ opacity: 1 - progress * 1.4 }}>Slide to stop</span>
+      <span className="slide-label" style={{ opacity: 1 - progress * 1.4 }}>{label}</span>
       <div
         className="slide-knob"
         role="slider"
@@ -56,14 +57,18 @@ function SlideToStop({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Full screen whenever the wake-up alarm rings, wherever the app is (also over the lock screen). */
+/** Full screen whenever the wake-up or friend alarm rings, wherever the app is (also over the lock screen). */
 export function WakeOverlay() {
   const navigate = useNavigate();
   const destination = useAppStore((s) => s.destination);
   const setDestination = useAppStore((s) => s.setDestination);
+  const friendWatch = useAppStore((s) => s.friendWatch);
+  const setFriendWatch = useAppStore((s) => s.setFriendWatch);
+  const meetPoint = useAppStore((s) => s.meetPoint);
   const [nativeRinging, setNativeRinging] = useState(false);
   const rang = !!destination?.rang;
-  const show = rang || nativeRinging;
+  const friend = rang ? null : friendWatch?.ringing ?? null; // my own stop wins if both ring
+  const show = rang || nativeRinging || !!friend;
   const shownAt = useRef(0);
   if (show && !shownAt.current) shownAt.current = Date.now();
   if (!show) shownAt.current = 0;
@@ -71,13 +76,16 @@ export function WakeOverlay() {
   const awake = () => {
     stopAlarm();
     setNativeRinging(false);
-    setDestination(null);
+    const st = useAppStore.getState();
+    // Only clear what rang: a wake-up stop still ahead must survive stopping a friend alarm
+    if (st.destination?.rang) setDestination(null);
+    if (st.friendWatch?.ringing) setFriendWatch({ ...st.friendWatch, ringing: null });
     navigate(useAppStore.getState().activeRoom ? '/active-ride' : '/', { replace: true });
   };
 
   // While a stop is set, ask Android whether the alarm is ringing: show this screen if it is
   // (even if the page missed the moment), and close it if it was stopped from the notification.
-  const watching = !!destination;
+  const watching = !!destination || !!friendWatch;
   useEffect(() => {
     if (!watching || !Capacitor.isNativePlatform()) return;
     const check = () =>
@@ -97,9 +105,19 @@ export function WakeOverlay() {
   return (
     <div className="wake" role="alertdialog" aria-label="Wake up">
       <div className="wake-rings"><span /><span /><div className="wake-icon"><Icon name="alarm" size={64} weight="fill" /></div></div>
-      <h1 className="wake-title">Wake up</h1>
-      <p className="wake-sub">You're almost at<br /><b>{destination?.name ?? 'your stop'}</b></p>
-      <SlideToStop onDone={awake} />
+      {friend ? (
+        <>
+          <h1 className="wake-title">Time to go</h1>
+          <p className="wake-sub">{friend.name} is {bpLabel(friend.breakpointM)} from<br /><b>{meetPoint?.name ?? 'you'}</b></p>
+          <SlideToStop onDone={awake} label="Slide, leaving now" />
+        </>
+      ) : (
+        <>
+          <h1 className="wake-title">Wake up</h1>
+          <p className="wake-sub">You're almost at<br /><b>{destination?.name ?? 'your stop'}</b></p>
+          <SlideToStop onDone={awake} />
+        </>
+      )}
       <style>{`
         .wake { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
           padding: calc(var(--safe-top) + 24px) 28px calc(var(--safe-bottom) + 28px); background: linear-gradient(180deg, #FFB547 0%, #F0563A 100%); color: #fff; }
