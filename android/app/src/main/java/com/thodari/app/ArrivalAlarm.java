@@ -39,7 +39,8 @@ public final class ArrivalAlarm {
 
     static boolean isRinging() { return ringing; }
 
-    static synchronized void start(Context ctx, String title, String body) {
+    /** action = the stop button's label ("I'm awake" for the wake-up alarm, "Leaving now" for a friend). */
+    static synchronized void start(Context ctx, String title, String body, String action) {
         Context app = ctx.getApplicationContext();
         stopSound();
         ringing = true;
@@ -70,7 +71,7 @@ public final class ArrivalAlarm {
             }
         }
 
-        showNotification(app, title, body);
+        showNotification(app, title, body, action);
     }
 
     static void attach(Activity activity) { screen = new java.lang.ref.WeakReference<>(activity); }
@@ -95,7 +96,7 @@ public final class ArrivalAlarm {
         }
     }
 
-    private static void showNotification(Context app, String title, String body) {
+    private static void showNotification(Context app, String title, String body, String action) {
         NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel channel = new NotificationChannel(CHANNEL, "Wake-up alarm", NotificationManager.IMPORTANCE_HIGH);
@@ -124,7 +125,7 @@ public final class ArrivalAlarm {
             .setOngoing(true)
             .setContentIntent(full)
             .setFullScreenIntent(full, true)
-            .addAction(0, "I'm awake", awake);
+            .addAction(0, action, awake);
         try {
             NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, b.build());
         } catch (SecurityException ignored) {

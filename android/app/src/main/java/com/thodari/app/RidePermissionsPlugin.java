@@ -8,8 +8,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.location.LocationManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 
@@ -53,6 +57,7 @@ public class RidePermissionsPlugin extends Plugin {
     private static final String ALERT_CHANNEL = "ride_alerts";
     private static final int ALERT_ID = 7302; // default slot: "back together" replaces "separated"
     private static final long[] ALERT_VIBRATION = { 0, 400, 200, 400 };
+    private static final String FRIEND_CHANNEL = "friend_alerts";
     private PluginCall pendingLocationCall;
 
     @PluginMethod
@@ -100,7 +105,58 @@ public class RidePermissionsPlugin extends Plugin {
 
     @PluginMethod
     public void startAlarm(PluginCall call) {
-        ArrivalAlarm.start(getContext(), call.getString("title", "Wake up"), call.getString("body", ""));
+        ArrivalAlarm.start(getContext(), call.getString("title", "Wake up"), call.getString("body", ""),
+            call.getString("action", "I'm awake"));
+        call.resolve();
+    }
+
+    /**
+     * Friend approach alert: a short chime at alarm volume (1 = single beep, 2 = double beep,
+     * so the two are told apart without looking) plus a notification on a silent channel,
+     * so the notification's own sound doesn't cover the chime.
+     */
+    @PluginMethod
+    public void friendChime(PluginCall call) {
+        Context ctx = getContext();
+        boolean twice = call.getInt("level", 1) == 2;
+        try {
+            ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
+            tg.startTone(twice ? ToneGenerator.TONE_PROP_BEEP2 : ToneGenerator.TONE_PROP_BEEP, twice ? 700 : 400);
+            new Handler(Looper.getMainLooper()).postDelayed(tg::release, 1500);
+        } catch (RuntimeException e) {
+            // tone unavailable: the notification still vibrates
+        }
+
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(FRIEND_CHANNEL) == null) {
+            NotificationChannel channel = new NotificationChannel(
+                FRIEND_CHANNEL, "Friend alerts", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("When a friend you're waiting for gets close");
+            channel.setSound(null, null); // the chime plays separately, at alarm volume
+            channel.enableVibration(true);
+            channel.setVibrationPattern(ALERT_VIBRATION);
+            channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(channel);
+        }
+
+        Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
+        PendingIntent open = launch == null ? null : PendingIntent.getActivity(
+            ctx, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, FRIEND_CHANNEL)
+            .setSmallIcon(ctx.getApplicationInfo().icon)
+            .setContentTitle(call.getString("title", "Thodari"))
+            .setContentText(call.getString("body", ""))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(ALERT_VIBRATION)
+            .setAutoCancel(true)
+            .setContentIntent(open);
+        try {
+            NotificationManagerCompat.from(ctx).notify(call.getInt("id", 7400), builder.build());
+        } catch (SecurityException e) {
+            // notifications declined: the chime still played
+        }
         call.resolve();
     }
 
