@@ -2,15 +2,17 @@
 """Thodari's own sounds, generated from scratch (no samples, nothing borrowed, so no licence needed).
 
 One family: the three-note call "tho-da-ri" (Pa, high Sa, Da) in the Mohanam scale.
-Run from the repo root; writes android/app/src/main/res/raw/*.wav. Needs numpy.
+These are the tones in version 0.1.5. `classic.py <folder>` writes them there as WAV.
 """
+import sys
 import wave
 from pathlib import Path
 
 import numpy as np
 
 RATE = 22050
-OUT = Path('android/app/src/main/res/raw')
+OUT = Path(sys.argv[1]) / 'classic'
+OUT.mkdir(parents=True, exist_ok=True)
 SA = 587.33  # D5: high enough for small phone speakers
 NOTES = {n: SA * 2 ** (s / 12) for n, s in {
     'S': 0, 'R': 2, 'G': 4, 'P': 7, 'D': 9, 'S2': 12, 'R2': 14, 'G2': 16, 'P2': 19}.items()}
