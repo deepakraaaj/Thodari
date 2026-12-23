@@ -84,22 +84,22 @@ export function TripScreen() {
         .trip { position: relative; height: 100%; overflow: hidden; background: #EEF1EC; }
         .trip-map { position: absolute; inset: 0; z-index: 0; }
         .trip-home { display: inline-flex; padding: 4px; margin: -4px 4px -4px -4px; color: var(--gt-ink); }
-        .trip-map-fallback { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center; font-weight: 800; color: var(--gt-mute); }
+        .trip-map-fallback { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center; font-weight: 600; color: var(--gt-mute); }
         .trip-card { position: absolute; z-index: 10; top: calc(var(--safe-top) + 12px); left: 14px; right: 14px; background: #fff; border-radius: 24px;
           padding: 16px 18px 18px; box-shadow: 0 10px 28px rgba(17,32,26,.18); }
         .trip-card-head { display: flex; justify-content: space-between; align-items: center; }
-        .trip-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 900; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--gt-em-d); }
-        .trip-net { font-size: 12px; font-weight: 800; color: var(--gt-mute); }
+        .trip-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--gt-em-d); }
+        .trip-net { font-size: 12px; font-weight: 600; color: var(--gt-mute); }
         .trip-net--off { color: var(--gt-sun-d); }
         .trip-left { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; min-height: 58px; }
-        .trip-left-num { font-size: 52px; font-weight: 900; letter-spacing: -0.03em; line-height: 1; }
-        .trip-left-unit { font-size: 18px; font-weight: 800; color: var(--gt-mute); }
-        .trip-finding { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 900; color: var(--gt-mute); }
-        .trip-to { font-weight: 800; font-size: 15px; color: var(--gt-ink-2); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .trip-inside { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: var(--gt-sun-soft); color: var(--gt-sun-d); font-weight: 800; font-size: 13px; }
+        .trip-left-num { font-size: 52px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+        .trip-left-unit { font-size: 18px; font-weight: 600; color: var(--gt-mute); }
+        .trip-finding { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; color: var(--gt-mute); }
+        .trip-to { font-weight: 600; font-size: 15px; color: var(--gt-ink-2); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .trip-inside { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: var(--gt-sun-soft); color: var(--gt-sun-d); font-weight: 600; font-size: 13px; }
         .trip-bar { height: 10px; border-radius: 99px; background: var(--gt-line); margin-top: 14px; overflow: hidden; }
         .trip-bar-fill { height: 100%; border-radius: 99px; background: var(--gt-em); transition: width .6s var(--gt-ease); }
-        .trip-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-top: 10px; font-size: 13px; font-weight: 800; color: var(--gt-mute); }
+        .trip-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--gt-mute); }
         .trip-meta span { display: inline-flex; align-items: center; gap: 5px; }
         .trip-dock { position: absolute; z-index: 10; left: 14px; right: 14px; bottom: calc(var(--safe-bottom) + 14px); display: flex; gap: 10px; align-items: center; }
         .trip-change { flex: 1; }

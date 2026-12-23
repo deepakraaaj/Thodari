@@ -124,20 +124,20 @@ export function FriendAlertSheet({ onClose }: { onClose: () => void }) {
 
       <style>{`
         .fa-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-        .fa-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 99px; font-weight: 900; font-size: 14px;
+        .fa-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 99px; font-weight: 700; font-size: 14px;
           background: #fff; color: var(--gt-ink); box-shadow: inset 0 0 0 2px var(--gt-line); }
         .fa-chip--on { background: var(--gt-em-soft); color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-em); }
         .fa-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-        .fa-km, .fa-place { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 14px; border-radius: 14px; font-weight: 900;
+        .fa-km, .fa-place { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 14px; border-radius: 14px; font-weight: 700;
           box-shadow: inset 0 0 0 2px var(--gt-line); min-width: 150px; }
         .fa-km input { width: 48px; border: 0; background: transparent; font: inherit; font-size: 16px; color: var(--gt-ink); text-align: right; outline: none; }
         .fa-place { background: var(--gt-em-soft); color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-em); max-width: 190px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-        .fa-swap { display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 99px; font-weight: 900; font-size: 13px;
+        .fa-swap { display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 99px; font-weight: 700; font-size: 13px;
           color: var(--gt-em-d); background: var(--gt-em-soft); white-space: nowrap; }
-        .fa-tone { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13.5px; color: var(--gt-mute); white-space: nowrap; }
+        .fa-tone { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; color: var(--gt-mute); white-space: nowrap; }
         .fa-tone svg { color: var(--gt-sun-d); }
-        .fa-count { margin-top: 2px; font-weight: 900; font-size: 13.5px; color: var(--gt-mute); padding: 4px 2px; }
-        .fa-warn { font-size: 13px; font-weight: 700; color: var(--gt-warn-d); margin-top: 6px; }
+        .fa-count { margin-top: 2px; font-weight: 700; font-size: 13.5px; color: var(--gt-mute); padding: 4px 2px; }
+        .fa-warn { font-size: 13px; font-weight: 500; color: var(--gt-warn-d); margin-top: 6px; }
       `}</style>
     </Sheet>
   );

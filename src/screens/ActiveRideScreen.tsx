@@ -151,10 +151,10 @@ export function ActiveRideScreen() {
       <style>{`
         .ride { position: relative; height: 100%; overflow: hidden; background: #EEF1EC; }
         .ride-map { position: absolute; inset: 0; z-index: 0; }
-        .ride-map-fallback { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center; font-weight: 800; color: var(--gt-mute); }
+        .ride-map-fallback { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center; font-weight: 600; color: var(--gt-mute); }
         .ride-top { position: absolute; z-index: 10; top: calc(var(--safe-top) + 12px); left: 14px; right: 14px; display: flex; gap: 10px; align-items: center; }
         .ride-status { flex: 1; min-width: 0; min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 99px; background: #fff;
-          box-shadow: 0 6px 18px rgba(17, 32, 26, .16); font-weight: 900; font-size: 14.5px; text-align: left; transition: transform .1s; }
+          box-shadow: 0 6px 18px rgba(17, 32, 26, .16); font-weight: 700; font-size: 14.5px; text-align: left; transition: transform .1s; }
         .ride-status:active { transform: scale(.98); }
         .ride-status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--gt-em); box-shadow: 0 0 0 4px var(--gt-em-soft); }
         .ride-status--slow .ride-status-dot { background: var(--gt-sun); box-shadow: 0 0 0 4px var(--gt-sun-soft); }
@@ -170,12 +170,12 @@ export function ActiveRideScreen() {
         .ride-riders { justify-self: start; display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 99px; background: #fff;
           box-shadow: 0 6px 18px rgba(17, 32, 26, .16); margin-bottom: 22px; transition: transform .1s; }
         .ride-riders:active { transform: scale(.95); }
-        .ride-riders-count { font-weight: 900; font-size: 15px; }
+        .ride-riders-count { font-weight: 700; font-size: 15px; }
         .ride-recenter { justify-self: end; margin-bottom: 22px; }
         .ride-recenter--on { color: var(--gt-mute); }
         .ride-chips { position: absolute; z-index: 10; left: 14px; right: 14px; bottom: calc(var(--safe-bottom) + 132px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
         .ride-wake { pointer-events: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px;
-          padding: 8px 14px; border-radius: 99px; background: var(--gt-ink); color: #fff; font-weight: 900; font-size: 13.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(17,32,26,.22); }
+          padding: 8px 14px; border-radius: 99px; background: var(--gt-ink); color: #fff; font-weight: 700; font-size: 13.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(17,32,26,.22); }
         .ride-wake--cta { padding: 12px 18px; font-size: 15px; }
         .ride-wake svg { color: var(--gt-sun); }
         .ride .ptt-label { background: rgba(255,255,255,.92); padding: 3px 10px; border-radius: 99px; }

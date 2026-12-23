@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
-import '@fontsource-variable/nunito';
+import '@fontsource-variable/plus-jakarta-sans';
 import './styles/global.css';
 import { Capacitor } from '@capacitor/core';
 import { RidePermissions } from './services/ridePermissions';

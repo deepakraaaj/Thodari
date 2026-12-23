@@ -86,7 +86,7 @@ export function RiderSheet({ onClose }: { onClose: () => void }) {
         {others.length === 0 && (
           <div className="rs-empty">
             <Icon name="users-three" size={30} weight="duotone" color="var(--gt-em-d)" />
-            <div style={{ fontWeight: 900, marginTop: 6 }}>No one else here yet</div>
+            <div style={{ fontWeight: 700, marginTop: 6 }}>No one else here yet</div>
             <div className="gt-sub" style={{ fontSize: 13.5 }}>Send the code to your group. They'll appear here as they join.</div>
           </div>
         )}
@@ -102,10 +102,10 @@ export function RiderSheet({ onClose }: { onClose: () => void }) {
         .rs-row { display: flex; align-items: center; gap: 12px; padding: 12px; background: #fff; border-radius: var(--gt-r); box-shadow: var(--gt-shadow); }
         .rs-row--separated { box-shadow: inset 0 0 0 2px var(--gt-warn), var(--gt-shadow); }
         .rs-body { flex: 1; min-width: 0; }
-        .rs-name { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 15.5px; }
+        .rs-name { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15.5px; }
         .rs-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-        .rs-you { font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--gt-faint); }
-        .rs-meta { font-weight: 700; font-size: 13px; color: var(--gt-mute); margin-top: 2px; }
+        .rs-you { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gt-faint); }
+        .rs-meta { font-weight: 500; font-size: 13px; color: var(--gt-mute); margin-top: 2px; }
         .rs-empty { text-align: center; padding: 22px 16px; border-radius: var(--gt-r); border: 2px dashed #DCE2DE; }
       `}</style>
     </Sheet>

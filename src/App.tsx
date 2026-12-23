@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -12,6 +12,7 @@ import { ActiveRideScreen } from './screens/ActiveRideScreen';
 import { PostRideScreen } from './screens/PostRideScreen';
 import { DestinationScreen } from './screens/DestinationScreen';
 import { TripScreen } from './screens/TripScreen';
+import { Loading } from './components/Loading';
 import { MetSheet } from './components/trip/MetSheet';
 import { WakeOverlay } from './components/trip/WakeOverlay';
 import { useSoloAlarmTracking } from './hooks/useSoloAlarmTracking';
@@ -47,15 +48,24 @@ function useInviteLinks() {
   }, []);
 }
 
+/** The opening screen never stands between someone and a ride, a running alarm or an invite. */
+function opensQuietly(path: string, search: string) {
+  const { activeRoom, destination } = useAppStore.getState();
+  return !['/', '/welcome'].includes(path) || search.includes('join=') || !!activeRoom || (!!destination && !destination.rang);
+}
+
 export function App() {
   const location = useLocation();
+  const [loading, setLoading] = useState(() => !opensQuietly(location.pathname, location.search));
+  // An invite link that opened the app arrives a moment after start-up
+  useEffect(() => { if (opensQuietly(location.pathname, location.search)) setLoading(false); }, [location]);
   useInviteLinks();
   useSoloAlarmTracking();
   // Not while still inviting (/create) or once the ride is over (/post-ride)
   useRideTracking(!['/create', '/post-ride'].includes(location.pathname));
   return (
     <div className="page-in" key={location.pathname}>
-      <Routes location={location}>
+      {loading ? <Loading onDone={() => setLoading(false)} /> : <Routes location={location}>
         <Route path="/welcome" element={<WelcomeScreen />} />
         <Route path="/" element={<NeedsUser><HomeScreen /></NeedsUser>} />
         <Route path="/join" element={<NeedsUser><JoinRoomScreen /></NeedsUser>} />
@@ -66,7 +76,7 @@ export function App() {
         <Route path="/destination" element={<NeedsUser><DestinationScreen /></NeedsUser>} />
         <Route path="/trip" element={<NeedsUser><TripScreen /></NeedsUser>} />
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes>}
       <MetSheet />
       <WakeOverlay />
     </div>

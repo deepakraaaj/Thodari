@@ -33,8 +33,8 @@ export function TonePicker() {
           box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: transform .09s, box-shadow .15s, background .15s; }
         .tp-tone:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--gt-line); }
         .tp-tone--on { background: var(--gt-em-soft); box-shadow: inset 0 0 0 2px var(--gt-em), 0 4px 0 var(--gt-em); }
-        .tp-label { font-weight: 900; font-size: 14.5px; color: var(--gt-ink); }
-        .tp-desc { font-weight: 700; font-size: 11.5px; color: var(--gt-mute); line-height: 1.2; text-align: center; }
+        .tp-label { font-weight: 700; font-size: 14.5px; color: var(--gt-ink); }
+        .tp-desc { font-weight: 500; font-size: 11.5px; color: var(--gt-mute); line-height: 1.2; text-align: center; }
       `}</style>
     </div>
   );

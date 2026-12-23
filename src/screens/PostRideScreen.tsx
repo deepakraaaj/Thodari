@@ -68,8 +68,8 @@ export function PostRideScreen() {
           background: radial-gradient(circle at 50% 42%, #fff 0%, var(--gt-em-soft) 68%, transparent 70%); }
         .pr-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 28px; }
         .pr-stat { padding: 16px 14px; text-align: left; }
-        .pr-stat-value { font-weight: 900; font-size: 22px; letter-spacing: -.01em; margin-top: 8px; }
-        .pr-stat-label { font-weight: 800; font-size: 12.5px; color: var(--gt-mute); }
+        .pr-stat-value { font-weight: 700; font-size: 22px; letter-spacing: -.01em; margin-top: 8px; }
+        .pr-stat-label { font-weight: 600; font-size: 12.5px; color: var(--gt-mute); }
       `}</style>
     </div>
   );

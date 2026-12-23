@@ -5,7 +5,9 @@ import { getRoom } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
 import { rideKind } from '../utils/meetup';
-import { Avatar, Brand, Mascot, Sheet } from '../components/ui/kit';
+import { Avatar, Brand, Sheet } from '../components/ui/kit';
+import { ArtDefs } from '../components/pictures/art';
+import { CodePicture, GroupPicture, TrackPicture, WakePicture } from '../components/pictures/HomePictures';
 import { TonePicker } from '../components/ui/TonePicker';
 import type { RoomListItem } from '../types';
 
@@ -17,11 +19,6 @@ function ago(iso: string): string {
   if (hrs < 24) return `${hrs} h ago`;
   const days = Math.round(hrs / 24);
   return days === 1 ? 'yesterday' : `${days} days ago`;
-}
-
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
 export function HomeScreen() {
@@ -105,37 +102,13 @@ export function HomeScreen() {
         </button>
       </header>
 
+      <ArtDefs />
       <section className="home-hero">
-        <div className="home-halo gt-pop"><Mascot size={92} className="gt-bob" /></div>
-        <p className="gt-sub" style={{ marginTop: 14 }}>{greeting()}, {first}</p>
-        <h1 className="gt-h1" style={{ marginTop: 2 }}>What do you want to do?</h1>
+        <p className="gt-sub">Hi {first}</p>
+        <h1 className="gt-h1">Find your friends on the map</h1>
       </section>
 
       <div className="home-actions">
-        <button className="gt-tile home-track" onClick={() => navigate('/track')}>
-          <span className="gt-tile-icon"><Icon name="map-pin" size={26} weight="fill" /></span>
-          <span style={{ flex: 1 }}>
-            <span className="gt-tile-title" style={{ display: 'block' }}>Track a friend</span>
-            <span className="gt-tile-desc" style={{ display: 'block' }}>Your phone rings when they're close</span>
-          </span>
-          <Icon name="chevron-right" size={20} />
-        </button>
-        <button className="gt-tile" onClick={() => navigate('/create')}>
-          <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name="users-three" size={24} weight="duotone" /></span>
-          <span style={{ flex: 1 }}>
-            <span className="gt-tile-title" style={{ display: 'block' }}>Start a group ride</span>
-            <span className="gt-tile-desc" style={{ display: 'block' }}>Get an alert if anyone falls behind</span>
-          </span>
-          <Icon name="chevron-right" size={18} color="#B9C3BE" />
-        </button>
-        <button className="gt-tile" onClick={() => navigate('/join')}>
-          <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name="key" size={24} weight="duotone" /></span>
-          <span style={{ flex: 1 }}>
-            <span className="gt-tile-title" style={{ display: 'block' }}>Join with a code</span>
-            <span className="gt-tile-desc" style={{ display: 'block' }}>A friend sent you a 6-letter code</span>
-          </span>
-          <Icon name="chevron-right" size={18} color="#B9C3BE" />
-        </button>
         {destination && (
           <button className="gt-tile" onClick={() => navigate('/trip')}>
             <span className="gt-tile-icon" style={{ background: 'var(--gt-sun-soft)', color: 'var(--gt-sun-d)' }}><Icon name="alarm" size={24} weight="fill" /></span>
@@ -146,13 +119,39 @@ export function HomeScreen() {
             <Icon name="chevron-right" size={18} color="#B9C3BE" />
           </button>
         )}
-        <button className="gt-tile home-wake" onClick={() => navigate('/destination')}>
-          <span className="gt-tile-icon" style={{ background: 'var(--gt-sun-soft)', color: 'var(--gt-sun-d)' }}><Icon name="alarm" size={24} weight="duotone" /></span>
-          <span style={{ flex: 1 }}>
-            <span className="gt-tile-title" style={{ display: 'block' }}>Wake me near my stop</span>
-            <span className="gt-tile-desc" style={{ display: 'block' }}>For night buses and trains. Works offline.</span>
+        <button className="home-card home-card--main" onClick={() => navigate('/track')}>
+          <TrackPicture />
+          <span className="home-card-text">
+            <span className="gt-tile-title">Track a friend</span>
+            <span className="gt-tile-desc">Your phone rings when they're close</span>
           </span>
-          <Icon name="chevron-right" size={18} color="#B9C3BE" />
+        </button>
+        <div className="home-pair">
+          <button className="home-card" onClick={() => navigate('/create')}>
+            <GroupPicture />
+            <span className="home-card-text">
+              <span className="gt-tile-title">Start a group ride</span>
+              <span className="gt-tile-desc">Know if anyone falls behind</span>
+            </span>
+          </button>
+          <button className="home-card" onClick={() => navigate('/join')}>
+            <CodePicture />
+            <span className="home-card-text">
+              <span className="gt-tile-title">Join with a code</span>
+              <span className="gt-tile-desc">Got 6 letters from a friend?</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <h2 className="home-label">Travelling alone?</h2>
+      <div className="home-actions">
+        <button className="home-card home-card--wide" onClick={() => navigate('/destination')}>
+          <WakePicture />
+          <span className="home-card-text">
+            <span className="gt-tile-title">Wake me near my stop</span>
+            <span className="gt-tile-desc">An alarm rings before you arrive</span>
+          </span>
         </button>
         {savedPlaces.length > 0 && (
           <div className="home-places" aria-label="Wake me near a saved place">
@@ -165,10 +164,10 @@ export function HomeScreen() {
         )}
       </div>
 
-      {roomList.length > 0 ? (
-        <section style={{ marginTop: 30 }}>
+      {roomList.length > 0 && (
+        <section>
           <div className="home-recent">
-            <span className="gt-label">Recent rides</span>
+            <h2>Recent rides</h2>
             <button className="home-clear" onClick={() => setDeleting('all')}>Delete all</button>
           </div>
           <div className="home-crews">
@@ -190,14 +189,6 @@ export function HomeScreen() {
             })}
           </div>
           <p className="gt-sub gt-center" style={{ fontSize: 13, marginTop: 14 }}>Tap a ride to open it again</p>
-        </section>
-      ) : (
-        <section className="home-empty">
-          <Icon name="users-three" size={28} weight="duotone" color="var(--gt-em-d)" />
-          <div>
-            <div style={{ fontWeight: 900 }}>No rides yet</div>
-            <div className="gt-sub" style={{ fontSize: 13.5 }}>Rides you start or join show up here.</div>
-          </div>
         </section>
       )}
 
@@ -237,19 +228,31 @@ export function HomeScreen() {
         .home-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
         .home-me { border-radius: 50%; transition: transform .1s; }
         .home-me:active { transform: scale(.92); }
-        .home-hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin: 18px 0 24px; }
-        .home-halo { width: 140px; height: 140px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-          background: radial-gradient(circle at 50% 42%, #fff 0%, var(--gt-em-soft) 68%, transparent 70%); }
-        .home-track { padding: 18px 16px; background: var(--gt-em); color: #fff; box-shadow: 0 5px 0 var(--gt-em-d), 0 10px 18px rgba(15, 165, 110, 0.22); }
-        .home-track:active { box-shadow: none; }
-        .home-track .gt-tile-icon { background: #fff; }
-        .home-track .gt-tile-title { font-size: 19px; }
-        .home-track .gt-tile-desc { color: #fff; font-size: 14px; }
+        .home-hero { margin: 14px 0 16px; }
+        .home-hero .gt-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .home-hero .gt-h1 { font-size: 24px; }
+        .home-label, .home-recent h2 { font-size: 14px; font-weight: 700; color: var(--gt-ink-2); }
+        .home-label { margin: 24px 0 10px; }
+        .home-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; text-align: left; border-radius: 20px; background: #fff;
+          box-shadow: 0 0 0 1.5px #E3E9E4, 0 4px 0 1px #E3E9E4; transition: transform .09s, box-shadow .09s; }
+        .home-card:active { transform: translateY(3px); box-shadow: 0 0 0 1.5px #E3E9E4; }
+        .home-card > svg { display: block; width: 100%; font-family: var(--gt-font); }
+        .home-card-text { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 13px; }
+        .home-card .gt-tile-title { font-size: 15px; line-height: 1.25; letter-spacing: -.01em; }
+        .home-card .gt-tile-desc { font-size: 12.5px; line-height: 1.35; }
+        .home-card--main { background: linear-gradient(#E6EFDD 50%, var(--gt-em) 50%); color: #fff; box-shadow: 0 5px 0 var(--gt-em-d); }
+        .home-card--main:active { box-shadow: 0 2px 0 var(--gt-em-d); }
+        .home-card--main .home-card-text { padding: 12px 16px 14px; background: var(--gt-em); }
+        .home-card--main .gt-tile-title { font-size: 18px; }
+        .home-card--main .gt-tile-desc { font-size: 13.5px; color: #fff; }
+        .home-card--wide { flex-direction: row; align-items: center; min-height: 96px; }
+        .home-card--wide > svg { width: 126px; align-self: stretch; flex-shrink: 0; }
+        .home-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
         .home-actions { display: flex; flex-direction: column; gap: 14px; }
-        .home-places { display: flex; gap: 8px; overflow-x: auto; margin: -4px -20px 0; padding: 0 20px 2px; scrollbar-width: none; }
+        .home-places { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 2px; scrollbar-width: none; }
         .home-places::-webkit-scrollbar { display: none; }
         .home-place { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 99px; background: #fff;
-          box-shadow: inset 0 0 0 2px var(--gt-line); font-weight: 900; font-size: 14.5px; white-space: nowrap; transition: transform .1s; }
+          box-shadow: inset 0 0 0 2px var(--gt-line); font-weight: 700; font-size: 14.5px; white-space: nowrap; transition: transform .1s; }
         .home-place:active { transform: scale(.95); }
         .home-place svg { color: var(--gt-sun-d); }
         .home-crews { display: flex; flex-direction: column; gap: 10px; }
@@ -257,14 +260,12 @@ export function HomeScreen() {
         .home-crew-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 0 12px 14px; text-align: left; }
         .home-crew-del { width: 52px; align-self: stretch; display: flex; align-items: center; justify-content: center; color: var(--gt-mute); }
         .home-crew-del:active, .home-clear:active { opacity: .5; }
-        .home-recent { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-        .home-clear { padding: 10px 0 10px 14px; font-weight: 900; font-size: 13.5px; color: var(--gt-warn-d); }
-        .home-crew-name { display: block; font-weight: 900; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .home-crew-meta { display: block; font-weight: 700; font-size: 13px; color: var(--gt-mute); }
-        .home-empty { display: flex; gap: 14px; align-items: center; margin-top: 30px; padding: 16px; border-radius: var(--gt-r);
-          border: 2px dashed #DCE2DE; }
+        .home-recent { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 4px; }
+        .home-clear { padding: 10px 0 10px 14px; font-weight: 700; font-size: 13.5px; color: var(--gt-warn-d); }
+        .home-crew-name { display: block; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .home-crew-meta { display: block; font-weight: 500; font-size: 13px; color: var(--gt-mute); }
         .home-toast { position: fixed; left: 20px; right: 20px; bottom: calc(var(--safe-bottom) + 24px); z-index: 50; max-width: 480px; margin: 0 auto;
-          background: var(--gt-ink); color: #fff; padding: 14px 18px; border-radius: var(--gt-r); font-weight: 800; text-align: center; box-shadow: var(--gt-shadow-lg); }
+          background: var(--gt-ink); color: #fff; padding: 14px 18px; border-radius: var(--gt-r); font-weight: 600; text-align: center; box-shadow: var(--gt-shadow-lg); }
       `}</style>
     </div>
   );

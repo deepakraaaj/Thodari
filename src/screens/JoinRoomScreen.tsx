@@ -110,7 +110,7 @@ export function JoinRoomScreen() {
           <div className="jr-found gt-card gt-pop">
             <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name={activity.icon} size={26} weight="duotone" /></span>
             <div style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
-              <div style={{ fontWeight: 900, fontSize: 17, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{room.name}</div>
+              <div style={{ fontWeight: 700, fontSize: 17, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{room.name}</div>
               <div className="gt-sub" style={{ fontSize: 13.5 }}>{activity.label} · code {room.code}</div>
             </div>
             <Icon name="check-circle" size={26} weight="fill" color="var(--gt-em)" />
@@ -125,14 +125,14 @@ export function JoinRoomScreen() {
       <style>{`
         .jr-boxes { position: relative; display: flex; gap: 8px; margin-top: 30px; cursor: text; }
         .jr-box { width: 46px; height: 60px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center;
-          font-size: 28px; font-weight: 900; box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: box-shadow .15s, transform .15s var(--gt-spring); }
+          font-size: 28px; font-weight: 700; box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: box-shadow .15s, transform .15s var(--gt-spring); }
         .jr-box--filled { transform: translateY(-2px); }
         .jr-box--cursor { box-shadow: inset 0 0 0 2.5px var(--gt-em), 0 4px 0 var(--gt-em); }
         .jr-box--found { background: var(--gt-em-soft); color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-em), 0 4px 0 var(--gt-em); }
         .jr-box--error { color: var(--gt-warn-d); box-shadow: inset 0 0 0 2px var(--gt-warn), 0 4px 0 var(--gt-warn); }
         .jr-input { position: absolute; inset: 0; opacity: 0; font-size: 16px; caret-color: transparent; width: 100%; }
-        .jr-status { min-height: 48px; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; color: var(--gt-mute); padding: 0 10px; }
-        .jr-paste { display: flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 99px; color: var(--gt-em-d); font-weight: 900; background: var(--gt-em-soft); }
+        .jr-status { min-height: 48px; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; color: var(--gt-mute); padding: 0 10px; }
+        .jr-paste { display: flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 99px; color: var(--gt-em-d); font-weight: 700; background: var(--gt-em-soft); }
         .jr-paste:active { transform: scale(.96); }
         .jr-found { display: flex; align-items: center; gap: 14px; padding: 14px 16px; width: 100%; margin-top: 8px; }
       `}</style>

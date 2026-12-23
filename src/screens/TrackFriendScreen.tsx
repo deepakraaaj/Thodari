@@ -66,7 +66,7 @@ export function TrackFriendScreen() {
       </div>
       <style>{`
         .tf-wait { display: inline-flex; align-items: center; gap: 12px; margin-top: 26px; padding: 12px 18px; border-radius: 99px; background: var(--gt-em-soft);
-          color: var(--gt-em-d); font-weight: 900; font-size: 14.5px; }
+          color: var(--gt-em-d); font-weight: 700; font-size: 14.5px; }
         .tf-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gt-em); animation: tf-pulse 1.2s ease-in-out infinite; }
         @keyframes tf-pulse { 50% { transform: scale(.5); opacity: .5; } }
       `}</style>

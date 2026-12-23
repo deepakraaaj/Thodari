@@ -14,6 +14,7 @@ export function CreateRoomScreen() {
   const navigate = useNavigate();
   const user = useAppStore((s) => s.user);
   const defaultContext = useAppStore((s) => s.defaultContext);
+  const setDefaultContext = useAppStore((s) => s.setDefaultContext);
 
   const [context, setContext] = useState<GroupContext>(defaultContext);
   const [roomName, setRoomName] = useState('');
@@ -32,6 +33,7 @@ export function CreateRoomScreen() {
     setLoading(true);
     try {
       setCode(await startRide(roomName.trim() || fallbackName, context));
+      setDefaultContext(context); // offered first next time
     } catch {
       setError("Couldn't create the ride. Check your internet and try again.");
     } finally {
@@ -61,7 +63,7 @@ export function CreateRoomScreen() {
         </div>
         <style>{`
           .cr-fact { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 28px; padding: 14px 16px; border-radius: var(--gt-r);
-            background: var(--gt-em-soft); font-weight: 700; font-size: 14px; color: var(--gt-ink-2); }
+            background: var(--gt-em-soft); font-weight: 500; font-size: 14px; color: var(--gt-ink-2); }
           .cr-fact svg { flex-shrink: 0; }
         `}</style>
       </div>
@@ -106,7 +108,7 @@ export function CreateRoomScreen() {
       <style>{`
         .cr-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; }
         .cr-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px 6px; min-height: 92px;
-          background: #fff; border-radius: var(--gt-r); color: var(--gt-ink-2); font-weight: 800; font-size: 13px; line-height: 1.15; text-align: center;
+          background: #fff; border-radius: var(--gt-r); color: var(--gt-ink-2); font-weight: 600; font-size: 13px; line-height: 1.15; text-align: center;
           box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: transform .09s, box-shadow .15s, background .15s, color .15s; }
         .cr-act svg { color: var(--gt-em-d); }
         .cr-act:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--gt-line); }

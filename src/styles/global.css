@@ -6,7 +6,7 @@
   --gt-em-soft: #E7F6EF;
   --gt-ink: #11201A;
   --gt-ink-2: #3B4A43;
-  --gt-mute: #7C8A84;
+  --gt-mute: #5F6F68;
   --gt-faint: #A5B0AA;
   --gt-line: #ECEFEA;
   --gt-bg: #FAFAF7;
@@ -18,7 +18,7 @@
   --gt-sun-d: #D9971A;
   --gt-sun-soft: #FFF5DD;
 
-  --gt-font: 'Nunito Variable', 'Nunito', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  --gt-font: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   --gt-r-sm: 12px;
   --gt-r: 18px;
   --gt-r-lg: 26px;
@@ -39,7 +39,7 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; }
 body {
   font-family: var(--gt-font);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   background: var(--gt-bg);
   color: var(--gt-ink);
   line-height: 1.4;
@@ -69,12 +69,16 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
 
 /* ── Type ────────────────────────────────────────────── */
 
-.gt-h1 { font-size: 27px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; }
-.gt-h2 { font-size: 21px; font-weight: 900; letter-spacing: -0.015em; line-height: 1.2; }
-.gt-sub { font-size: 15px; font-weight: 700; color: var(--gt-mute); line-height: 1.45; }
-.gt-label { font-size: 11.5px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gt-faint); }
+.gt-h1 { font-size: 27px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.gt-h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.015em; line-height: 1.2; }
+.gt-sub { font-size: 15px; font-weight: 500; color: var(--gt-mute); line-height: 1.45; }
+.gt-label { font-size: 11.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gt-faint); }
 .gt-center { text-align: center; }
-.gt-error { color: var(--gt-warn-d); font-weight: 800; font-size: 14px; }
+.gt-error { color: var(--gt-warn-d); font-weight: 600; font-size: 14px; }
+
+/* The wordmark ends in "i": a green copy of it, cut to just the dot, sits exactly on top */
+.gt-wordmark { position: relative; font-weight: 700; font-size: 21px; line-height: 1.4; letter-spacing: -0.02em; }
+.gt-wordmark::after { content: 'i'; position: absolute; right: 0; top: 0; color: var(--gt-em); clip-path: inset(0 0 63% 0); }
 
 /* ── Buttons: chunky, they sink when pressed ─────────── */
 
@@ -82,7 +86,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
   display: flex; align-items: center; justify-content: center; gap: 10px;
   width: 100%; min-height: 56px; padding: 0 22px;
   border-radius: var(--gt-r);
-  font-weight: 900; font-size: 15.5px; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1;
+  font-weight: 700; font-size: 16.5px; line-height: 1.2;
   transition: transform 0.09s ease, box-shadow 0.09s ease, opacity 0.2s;
 }
 .gt-btn--primary { background: var(--gt-em); color: #fff; box-shadow: 0 5px 0 var(--gt-em-d), 0 10px 18px rgba(15, 165, 110, 0.22); }
@@ -110,7 +114,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
 /* ── Top bar ─────────────────────────────────────────── */
 
 .gt-topbar { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 8px; }
-.gt-topbar-title { flex: 1; text-align: center; font-weight: 900; font-size: 16px; }
+.gt-topbar-title { flex: 1; text-align: center; font-weight: 700; font-size: 16px; }
 .gt-topbar-spacer { width: 46px; flex-shrink: 0; }
 
 /* ── Cards & inputs ──────────────────────────────────── */
@@ -120,17 +124,17 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
 .gt-input {
   width: 100%; height: 60px; padding: 0 20px;
   border-radius: var(--gt-r); border: 2px solid var(--gt-line); background: #fff;
-  font-size: 18px; font-weight: 800; color: var(--gt-ink);
+  font-size: 18px; font-weight: 600; color: var(--gt-ink);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
-.gt-input::placeholder { color: #BCC5C0; font-weight: 700; }
+.gt-input::placeholder { color: #84918B; font-weight: 500; }
 .gt-input:focus { outline: none; border-color: var(--gt-em); box-shadow: 0 0 0 4px rgba(15, 165, 110, 0.12); }
 
 /* ── Avatars ─────────────────────────────────────────── */
 
 .gt-av {
   border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  color: #fff; font-weight: 900; flex-shrink: 0; letter-spacing: 0.02em;
+  color: #fff; font-weight: 700; flex-shrink: 0; letter-spacing: 0.02em;
 }
 .gt-avs { display: flex; }
 .gt-avs > .gt-av { border: 2.5px solid #fff; }
@@ -140,7 +144,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
 
 .gt-pill {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px;
-  font-size: 12px; font-weight: 900; letter-spacing: 0.02em; white-space: nowrap;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
 }
 .gt-pill--ok { background: var(--gt-em-soft); color: var(--gt-em-d); }
 .gt-pill--slow { background: var(--gt-sun-soft); color: #9A6A0A; }
@@ -165,8 +169,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
   background: var(--gt-bg); color: var(--gt-em-d);
 }
 .gt-tile--on .gt-tile-icon { background: #fff; }
-.gt-tile-title { font-weight: 900; font-size: 16px; }
-.gt-tile-desc { font-weight: 700; font-size: 13px; color: var(--gt-mute); margin-top: 1px; }
+.gt-tile-title { font-weight: 700; font-size: 16px; }
+.gt-tile-desc { font-weight: 500; font-size: 13px; color: var(--gt-mute); margin-top: 1px; }
 
 /* ── Bottom sheet ────────────────────────────────────── */
 
@@ -195,7 +199,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
 .gt-pin-text {
   position: absolute; left: 2px; top: 0; width: 40px; height: 40px;
   display: flex; align-items: center; justify-content: center;
-  color: #fff; font-weight: 900; font-size: 14px; letter-spacing: 0.02em;
+  color: #fff; font-weight: 700; font-size: 14px; letter-spacing: 0.02em;
 }
 .gt-pin--warn .gt-pin-body { animation: gt-pin-alert 1.4s ease-in-out infinite; }
 .gt-pin--off { opacity: 0.55; filter: grayscale(0.7); }

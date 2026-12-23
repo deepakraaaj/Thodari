@@ -138,10 +138,10 @@ export function PushToTalk() {
         .ptt-btn--sending { opacity: .7; }
         .ptt-ring { position: absolute; inset: -10px; border-radius: 50%; border: 3px solid var(--gt-warn); animation: ptt-pulse 1.1s ease-out infinite; }
         @keyframes ptt-pulse { from { transform: scale(.9); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
-        .ptt-label { font-weight: 900; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--gt-mute); }
+        .ptt-label { font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--gt-mute); }
         .ptt-bubble, .ptt-talking {
           position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); white-space: nowrap;
-          font-weight: 800; font-size: 13.5px; color: var(--gt-ink); background: #fff; padding: 9px 14px; border-radius: 99px;
+          font-weight: 600; font-size: 13.5px; color: var(--gt-ink); background: #fff; padding: 9px 14px; border-radius: 99px;
           box-shadow: 0 6px 18px rgba(17, 32, 26, .16); animation: gt-pop .25s var(--gt-spring);
         }
         .ptt-bubble--error { color: var(--gt-warn-d); }

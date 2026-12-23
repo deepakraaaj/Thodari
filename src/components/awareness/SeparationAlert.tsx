@@ -135,18 +135,18 @@ export function SeparationAlert() {
         .sep-avatar {
           width: 40px; height: 40px; border-radius: 50%; flex: none;
           display: flex; align-items: center; justify-content: center;
-          color: #fff; font-weight: 900; font-size: 14px;
+          color: #fff; font-weight: 700; font-size: 14px;
           box-shadow: 0 0 0 5px rgba(240, 86, 58, 0.18);
         }
-        .sep-title { font-weight: 900; font-size: 18px; letter-spacing: -0.01em; display: flex; flex-direction: column; }
-        .sep-sub { font-size: 12.5px; font-weight: 700; color: var(--gt-mute, #7C8A84); margin-top: 2px; }
-        .sep-place { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-weight: 800; font-size: 14.5px; color: var(--gt-em-d, #0B7D53); }
-        .sep-meta { margin-top: 6px; font-weight: 700; font-size: 13.5px; color: var(--gt-mute, #7C8A84); }
+        .sep-title { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; display: flex; flex-direction: column; }
+        .sep-sub { font-size: 12.5px; font-weight: 500; color: var(--gt-mute, #7C8A84); margin-top: 2px; }
+        .sep-place { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-weight: 600; font-size: 14.5px; color: var(--gt-em-d, #0B7D53); }
+        .sep-meta { margin-top: 6px; font-weight: 500; font-size: 13.5px; color: var(--gt-mute, #7C8A84); }
         .sep-stopped { color: var(--gt-warn-d, #C13E26); }
         .sep-actions { display: flex; gap: 10px; margin-top: 16px; }
         .sep-btn {
           flex: 1; border: none; border-radius: 16px; padding: 14px 10px; display: flex; align-items: center; justify-content: center; gap: 6px;
-          font: inherit; font-weight: 900; font-size: 13.5px; letter-spacing: .05em; text-transform: uppercase;
+          font: inherit; font-weight: 700; font-size: 15px;
           background: #fff; color: var(--gt-mute, #7C8A84);
           box-shadow: inset 0 0 0 2px var(--gt-line, #ECEFEA), 0 4px 0 var(--gt-line, #ECEFEA);
           transition: transform .09s ease, box-shadow .09s ease; cursor: pointer;

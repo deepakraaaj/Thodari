@@ -116,8 +116,8 @@ export function RideSettingsSheet({ onClose, onPause, onResume, onEnd, onFriends
           color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); transition: transform .09s, box-shadow .15s, background .15s; }
         .st-mode:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--gt-line); }
         .st-mode--on { background: var(--gt-em-soft); box-shadow: inset 0 0 0 2px var(--gt-em), 0 4px 0 var(--gt-em); }
-        .st-mode-label { font-weight: 900; font-size: 14.5px; color: var(--gt-ink); margin-top: 4px; }
-        .st-mode-desc { font-weight: 700; font-size: 11.5px; color: var(--gt-mute); line-height: 1.2; text-align: center; }
+        .st-mode-label { font-weight: 700; font-size: 14.5px; color: var(--gt-ink); margin-top: 4px; }
+        .st-mode-desc { font-weight: 500; font-size: 11.5px; color: var(--gt-mute); line-height: 1.2; text-align: center; }
       `}</style>
     </Sheet>
   );

@@ -23,8 +23,8 @@ export function RideCode({ code, onCopied }: { code: string; onCopied?: () => vo
       <style>{`
         .cr-code { display: flex; gap: 8px; margin-top: 28px; }
         .cr-code span { width: 46px; height: 60px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center;
-          font-size: 30px; font-weight: 900; color: var(--gt-ink); box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); }
-        .cr-copied { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-weight: 800; font-size: 13.5px; color: var(--gt-em-d); min-height: 20px; }
+          font-size: 30px; font-weight: 700; color: var(--gt-ink); box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); }
+        .cr-copied { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-weight: 600; font-size: 13.5px; color: var(--gt-em-d); min-height: 20px; }
       `}</style>
     </>
   );

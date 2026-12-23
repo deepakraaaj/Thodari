@@ -239,39 +239,39 @@ export function DestinationScreen() {
         /* pin tip sits exactly on the map centre (the map runs 26px under the card's rounded top) */
         .dst-pin { position: absolute; z-index: 5; left: 50%; top: calc(50% + 13px); transform: translate(-50%, -46px); pointer-events: none; }
         .dst-top { position: absolute; z-index: 10; top: calc(var(--safe-top) + 12px); left: 14px; right: 14px; display: flex; gap: 10px; align-items: center; }
-        .dst-hint { flex: 1; background: #fff; border-radius: 99px; padding: 12px 16px; font-weight: 800; font-size: 14px; box-shadow: 0 6px 18px rgba(17,32,26,.16); }
+        .dst-hint { flex: 1; background: #fff; border-radius: 99px; padding: 12px 16px; font-weight: 600; font-size: 14px; box-shadow: 0 6px 18px rgba(17,32,26,.16); }
         .dst-locate { position: absolute; z-index: 10; right: 14px; bottom: 16px; }
         .dst-card { position: relative; z-index: 10; background: #fff; border-radius: 26px 26px 0 0;
           padding: 20px 20px calc(var(--safe-bottom) + 18px); box-shadow: 0 -10px 30px rgba(17,32,26,.14); }
-        .dst-from { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 18px; min-height: 40px; }
-        .dst-from-sub { font-weight: 800; font-size: 14px; color: var(--gt-mute); }
-        .dst-save { display: inline-flex; align-items: center; gap: 5px; padding: 8px 12px; border-radius: 99px; font-weight: 900; font-size: 14px;
+        .dst-from { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; min-height: 40px; }
+        .dst-from-sub { font-weight: 600; font-size: 14px; color: var(--gt-mute); }
+        .dst-save { display: inline-flex; align-items: center; gap: 5px; padding: 8px 12px; border-radius: 99px; font-weight: 700; font-size: 14px;
           color: var(--gt-em-d); background: var(--gt-em-soft); }
         .dst-save:active { transform: scale(.95); }
-        .dst-saved-tag { display: inline-flex; align-items: center; gap: 4px; font-weight: 900; font-size: 13px; color: var(--gt-em-d); }
+        .dst-saved-tag { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 13px; color: var(--gt-em-d); }
         .dst-saved-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-        .dst-edit { font-weight: 900; font-size: 13.5px; color: var(--gt-mute); padding: 4px 6px; }
+        .dst-edit { font-weight: 700; font-size: 13.5px; color: var(--gt-mute); padding: 4px 6px; }
         .dst-saved { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; margin: 0 -20px 4px; padding-left: 20px; padding-right: 20px; scrollbar-width: none; }
         .dst-saved::-webkit-scrollbar { display: none; }
         .dst-place { flex-shrink: 0; display: inline-flex; align-items: center; border-radius: 99px; background: #fff; box-shadow: inset 0 0 0 2px var(--gt-line); }
         .dst-place--on { background: var(--gt-ink); box-shadow: none; }
         .dst-place--on .dst-place-go, .dst-place--on .dst-place-x { color: #fff; }
-        .dst-place-go { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; font-weight: 900; font-size: 14.5px; color: var(--gt-ink); white-space: nowrap; }
+        .dst-place-go { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; font-weight: 700; font-size: 14.5px; color: var(--gt-ink); white-space: nowrap; }
         .dst-place-go svg { color: var(--gt-sun-d); }
         .dst-place-x { display: inline-flex; padding: 9px 12px 9px 0; color: var(--gt-warn-d); }
         .dst-name { display: flex; flex-direction: column; gap: 8px; }
         .dst-name-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-        .dst-suggest { padding: 6px 11px; border-radius: 99px; font-weight: 800; font-size: 13px; background: var(--gt-line); color: var(--gt-ink-2); }
-        .dst-keep { padding: 8px 16px; border-radius: 99px; font-weight: 900; font-size: 14px; background: var(--gt-em); color: #fff; }
+        .dst-suggest { padding: 6px 11px; border-radius: 99px; font-weight: 600; font-size: 13px; background: var(--gt-line); color: var(--gt-ink-2); }
+        .dst-keep { padding: 8px 16px; border-radius: 99px; font-weight: 700; font-size: 14px; background: var(--gt-em); color: #fff; }
         .dst-keep:disabled { opacity: .45; }
         .dst-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .dst-chip { height: 44px; border-radius: 14px; font-weight: 900; font-size: 15px; background: #fff; color: var(--gt-ink);
+        .dst-chip { height: 44px; border-radius: 14px; font-weight: 700; font-size: 15px; background: #fff; color: var(--gt-ink);
           box-shadow: inset 0 0 0 2px var(--gt-line), 0 3px 0 var(--gt-line); display: flex; align-items: center; justify-content: center; gap: 4px; transition: transform .09s; }
         .dst-chip:active { transform: translateY(2px); }
         .dst-chip--on { background: var(--gt-em-soft); color: var(--gt-em-d); box-shadow: inset 0 0 0 2px var(--gt-em), 0 3px 0 var(--gt-em); }
         .dst-chip--custom input { width: 54px; border: 0; background: transparent; font: inherit; color: inherit; text-align: center; outline: none; }
         .dst-chip--custom input::placeholder { color: var(--gt-faint); }
-        .dst-note { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 700; color: var(--gt-mute); margin: 12px 2px 14px; }
+        .dst-note { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 500; color: var(--gt-mute); margin: 12px 2px 14px; }
         .dst-note--warn { color: var(--gt-warn-d); }
       `}</style>
     </div>

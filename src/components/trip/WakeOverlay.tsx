@@ -124,13 +124,13 @@ export function WakeOverlay() {
         .wake-rings span:nth-child(2) { animation-delay: .8s; }
         .wake-icon { width: 120px; height: 120px; border-radius: 50%; background: #fff; color: var(--gt-warn); display: flex; align-items: center; justify-content: center;
           box-shadow: 0 12px 30px rgba(120, 30, 10, .3); animation: wake-shake .5s ease-in-out infinite; }
-        .wake-title { font-size: 46px; font-weight: 900; letter-spacing: -0.02em; margin-top: 26px; }
-        .wake-sub { font-size: 19px; font-weight: 700; line-height: 1.4; margin-top: 8px; opacity: .95; }
-        .wake-sub b { font-weight: 900; }
+        .wake-title { font-size: 46px; font-weight: 700; letter-spacing: -0.02em; margin-top: 26px; }
+        .wake-sub { font-size: 19px; font-weight: 500; line-height: 1.4; margin-top: 8px; opacity: .95; }
+        .wake-sub b { font-weight: 700; }
         .slide { position: relative; margin-top: auto; width: 100%; max-width: 420px; height: ${KNOB + PAD * 2}px; border-radius: 99px;
           background: rgba(255,255,255,.22); box-shadow: inset 0 0 0 2px rgba(255,255,255,.45); display: flex; align-items: center; }
         .slide-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-left: ${KNOB}px;
-          font-size: 19px; font-weight: 900; letter-spacing: .02em; pointer-events: none;
+          font-size: 19px; font-weight: 700; letter-spacing: .02em; pointer-events: none;
           background: linear-gradient(90deg, rgba(255,255,255,.55) 0%, #fff 50%, rgba(255,255,255,.55) 100%) 0 0 / 200% 100%;
           -webkit-background-clip: text; background-clip: text; color: transparent; animation: wake-shine 2.2s linear infinite; }
         .slide-knob { position: absolute; left: ${PAD}px; width: ${KNOB}px; height: ${KNOB}px; border-radius: 50%; background: #fff; color: var(--gt-warn-d);
