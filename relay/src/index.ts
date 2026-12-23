@@ -7,12 +7,14 @@
  *        send my position (and optionally a push-to-talk clip), get everyone's
  *        positions plus clips newer than `since` (relay clock).
  *
+ *   GET  /rooms/:code/live?id=   WebSocket: the same sync messages, passed straight to
+ *        everyone else who is connected. Sleeps (hibernates) between messages.
+ *
  *   GET  /j/:code            invite page: opens the app, or offers the APK download
  *   GET  /download           newest Android APK (GitHub release)
  *   GET  /.well-known/assetlinks.json   lets Android open /j/ links straight in the app
  *
- * Plain request/response, no sockets: a phone makes one request per sync
- * interval, which works with the screen locked and lets the radio sleep.
+ * /sync is the fallback when a phone has no live connection (and what older app versions use).
  */
 import { DurableObject } from 'cloudflare:workers';
 
@@ -49,11 +51,23 @@ interface Voice {
   data: string; // base64 audio, ≤ ~10 s of Opus
   dur: number;  // seconds
   ts: number;   // relay clock (ms)
+  cid?: string; // sender's id for the clip, so a resend isn't played twice
+}
+
+/** Kept on each live connection; survives hibernation. */
+interface Link {
+  id: string;
+  eyes: boolean;    // app is on screen
+  seenAt: number;
+  savedAt: number;  // when `member` was last written to storage
+  member?: Member;
 }
 
 const CODE_RE = /^[A-HJKMNP-Z2-9]{6}$/;
 const MEMBER_TTL_MS = 12 * 60 * 60 * 1000;
 const VOICE_TTL_MS = 30 * 60 * 1000;
+const SAVE_EVERY_MS = 30_000;   // live positions reach storage at most this often
+const LINK_DEAD_MS = 100_000;   // phones ping every 45 s
 const VOICE_MAX_B64 = 90_000; // ~65 KB of audio
 
 const CORS = {
@@ -149,7 +163,7 @@ export default {
       return invitePage(c, res.ok ? ((await res.json()) as RoomMeta) : null);
     }
 
-    const [, code] = path.match(/^\/rooms\/([^/]+)(?:\/(sync))?$/) ?? [];
+    const [, code] = path.match(/^\/rooms\/([^/]+)(?:\/(sync|live))?$/) ?? [];
     if (!code || !CODE_RE.test(code)) return json({ error: 'not found' }, 404);
 
     return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
@@ -157,11 +171,25 @@ export default {
 };
 
 export class Room extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Answered without waking the room
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
   async fetch(req: Request): Promise<Response> {
-    const isSync = req.url.endsWith('/sync');
+    const url = new URL(req.url);
+    const action = url.pathname.split('/')[3];
     const meta = await this.ctx.storage.get<RoomMeta>('meta');
 
-    if (req.method === 'GET' && !isSync) {
+    if (action === 'live') {
+      if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket only' }, 426);
+      if (!meta) return json({ error: 'not found' }, 404);
+      const id = str(url.searchParams.get('id'), 64);
+      if (!id) return json({ error: 'invalid user' }, 400);
+      return this.openLink(id);
+    }
+    if (req.method === 'GET' && !action) {
       return meta ? json(meta) : json({ error: 'not found' }, 404);
     }
     if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -173,7 +201,7 @@ export class Room extends DurableObject<Env> {
       return json({ error: 'bad json' }, 400);
     }
 
-    if (!isSync) return this.create(meta, body, new URL(req.url).pathname.split('/')[2]);
+    if (!action) return this.create(meta, body, url.pathname.split('/')[2]);
     if (!meta) return json({ error: 'not found' }, 404);
     return this.sync(body);
   }
@@ -191,63 +219,162 @@ export class Room extends DurableObject<Env> {
   }
 
   private async sync(body: Record<string, unknown>) {
-    const u = (body.user ?? {}) as Record<string, unknown>;
-    const id = str(u.id, 64);
+    const id = str((body.user as Record<string, unknown> | undefined)?.id, 64);
     if (!id) return json({ error: 'invalid user' }, 400);
 
-    const loc = body.loc as Record<string, unknown> | undefined;
-    const lat = num(loc?.lat);
-    const lng = num(loc?.lng);
-    if (lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-      const member: Member = {
-        id,
-        name: str(u.name, 30) ?? 'Rider',
-        color: str(u.color, 16) ?? '#888888',
-        role: str(u.role, 16) ?? 'member',
-        lat,
-        lng,
-        acc: num(loc?.acc),
-        spd: num(loc?.spd),
-        hdg: num(loc?.hdg),
-        ts: Date.now(),
-      };
+    const member = readMember(id, body);
+    if (member) {
       await this.ctx.storage.put(`m:${id}`, member);
+      this.send({ t: 'member', m: member, now: member.ts }, id);
     }
+    const clip = readVoice(id, body);
+    if (clip) await this.passVoice(clip);
+    return json(await this.snapshot(id, num(body.since)));
+  }
 
+  // ── Live connections ──────────────────────────────────────
+
+  private openLink(id: string): Response {
+    // A phone that reconnects replaces its old connection
+    for (const [ws, link] of this.links()) if (link.id === id) ws.close(4000, 'replaced');
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ id, eyes: false, seenAt: Date.now(), savedAt: 0 } satisfies Link);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    if (typeof raw !== 'string' || raw.length > VOICE_MAX_B64 + 4000) return;
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!body || typeof body !== 'object') return;
+    const link = ws.deserializeAttachment() as Link;
     const now = Date.now();
+    link.seenAt = now;
 
-    // Push-to-talk clip
-    const v = body.voice as Record<string, unknown> | undefined;
-    const mime = str(v?.mime, 40);
-    const data = str(v?.data, VOICE_MAX_B64);
-    const dur = num(v?.dur);
-    if (v && mime?.startsWith('audio/') && data && dur !== null && dur > 0 && dur <= 15) {
-      const clip: Voice = {
-        from: id, name: str(u.name, 30) ?? 'Rider', color: str(u.color, 16) ?? '#888888',
-        mime, data, dur, ts: now,
-      };
-      await this.ctx.storage.put(`v:${String(now).padStart(15, '0')}:${id}`, clip);
+    const eyesChanged = typeof body.eyes === 'boolean' && body.eyes !== link.eyes;
+    if (eyesChanged) link.eyes = body.eyes as boolean;
+
+    const member = readMember(link.id, body);
+    const save = member && now - link.savedAt > SAVE_EVERY_MS;
+    if (member) link.member = member;
+    if (save) link.savedAt = now;
+    ws.serializeAttachment(link);
+    if (member) this.send({ t: 'member', m: member, now }, link.id);
+    if (save) await this.ctx.storage.put(`m:${link.id}`, member);
+
+    const clip = readVoice(link.id, body);
+    if (clip) await this.passVoice(clip);
+
+    if (eyesChanged || body.all === true) this.sendEyes();
+    if (body.all === true) ws.send(JSON.stringify({ t: 'all', ...(await this.snapshot(link.id, num(body.since))) }));
+    const n = num(body.n);
+    if (n !== null) ws.send(JSON.stringify({ t: 'ok', n }));
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    const link = ws.deserializeAttachment() as Link;
+    this.sendEyes(ws);
+    if (!link.member) return;
+    const saved = await this.ctx.storage.get<Member>(`m:${link.id}`);
+    if (!saved || saved.ts < link.member.ts) await this.ctx.storage.put(`m:${link.id}`, link.member);
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.webSocketClose(ws);
+  }
+
+  private links(): [WebSocket, Link][] {
+    return this.ctx.getWebSockets()
+      .filter((ws) => ws.readyState === WebSocket.OPEN)
+      .map((ws) => [ws, ws.deserializeAttachment() as Link]);
+  }
+
+  private send(message: unknown, exceptId?: string): void {
+    const text = JSON.stringify(message);
+    for (const [ws, link] of this.links()) {
+      if (link.id === exceptId) continue;
+      try { ws.send(text); } catch { /* closing; its phone will reconnect */ }
     }
+  }
 
-    // Clips newer than the caller's cursor (no backlog for a fresh joiner), never their own
-    const since = num(body.since) ?? now;
+  /** Who has the map on screen: phones send small, frequent steps only while someone is looking. */
+  private sendEyes(gone?: WebSocket): void {
+    this.send({ t: 'eyes', ids: this.links().filter(([ws, l]) => ws !== gone && l.eyes).map(([, l]) => l.id) });
+  }
+
+  /** Straight to connected phones. Kept (30 min) only if someone in the ride isn't connected. */
+  private async passVoice(clip: Voice): Promise<void> {
+    this.send({ t: 'voice', v: clip }, clip.from);
+    const alive = new Set(this.links()
+      .filter(([ws, l]) => clip.ts - Math.max(l.seenAt, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0) < LINK_DEAD_MS)
+      .map(([, l]) => l.id));
+    const members = await this.ctx.storage.list<Member>({ prefix: 'm:' });
+    if ([...members.values()].some((m) => m.id !== clip.from && !alive.has(m.id))) {
+      await this.ctx.storage.put(`v:${String(clip.ts).padStart(15, '0')}:${clip.from}`, clip);
+    }
+  }
+
+  /** Everyone's latest position, plus kept clips newer than `since` (no backlog for a fresh joiner). */
+  private async snapshot(id: string, sinceOrNull: number | null) {
+    const now = Date.now();
+    const since = sinceOrNull ?? now;
+    const stale: string[] = [];
+
     const voices: Voice[] = [];
-    const oldVoices: string[] = [];
     for (const [key, c] of await this.ctx.storage.list<Voice>({ prefix: 'v:' })) {
-      if (now - c.ts > VOICE_TTL_MS) oldVoices.push(key);
+      if (now - c.ts > VOICE_TTL_MS) stale.push(key);
       else if (c.ts > since && c.from !== id) voices.push(c);
     }
-    if (oldVoices.length) await this.ctx.storage.delete(oldVoices);
 
-    const all = await this.ctx.storage.list<Member>({ prefix: 'm:' });
-    const members: Member[] = [];
-    const stale: string[] = [];
-    for (const [key, m] of all) {
+    const members = new Map<string, Member>();
+    for (const [key, m] of await this.ctx.storage.list<Member>({ prefix: 'm:' })) {
       if (now - m.ts > MEMBER_TTL_MS) stale.push(key);
-      else members.push(m);
+      else members.set(m.id, m);
+    }
+    for (const [, { member }] of this.links()) {
+      if (member && member.ts > (members.get(member.id)?.ts ?? 0)) members.set(member.id, member);
     }
     if (stale.length) await this.ctx.storage.delete(stale);
 
-    return json({ members, now, voices, cursor: Math.max(since, now) });
+    return { members: [...members.values()], now, voices, cursor: Math.max(since, now) };
   }
+}
+
+function readMember(id: string, body: Record<string, unknown>): Member | null {
+  const u = (body.user ?? {}) as Record<string, unknown>;
+  const loc = body.loc as Record<string, unknown> | undefined;
+  const lat = num(loc?.lat);
+  const lng = num(loc?.lng);
+  if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return {
+    id,
+    name: str(u.name, 30) ?? 'Rider',
+    color: str(u.color, 16) ?? '#888888',
+    role: str(u.role, 16) ?? 'member',
+    lat,
+    lng,
+    acc: num(loc?.acc),
+    spd: num(loc?.spd),
+    hdg: num(loc?.hdg),
+    ts: Date.now(),
+  };
+}
+
+/** Push-to-talk clip */
+function readVoice(id: string, body: Record<string, unknown>): Voice | null {
+  const u = (body.user ?? {}) as Record<string, unknown>;
+  const v = body.voice as Record<string, unknown> | undefined;
+  const mime = str(v?.mime, 40);
+  const data = str(v?.data, VOICE_MAX_B64);
+  const dur = num(v?.dur);
+  if (!mime?.startsWith('audio/') || !data || dur === null || dur <= 0 || dur > 15) return null;
+  return {
+    from: id, name: str(u.name, 30) ?? 'Rider', color: str(u.color, 16) ?? '#888888',
+    mime, data, dur, ts: Date.now(), cid: str(v?.cid, 40) ?? undefined,
+  };
 }
