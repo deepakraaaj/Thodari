@@ -17,10 +17,11 @@ Thodari is Tamil for "follow along". See your whole group on one map, and know t
 
 Thodari is for groups on the move: bike rides, treks, road trips in more than one car, family outings, pilgrimages and tour groups.
 
+- **Track a friend.** Tap once, send the link, and see your friend coming with a rough arrival time. Your phone rings when they're close, and sharing stops by itself a few minutes after you've met.
 - **One code, no sign-up.** Start a ride and share a 6-letter code. Friends enter it and appear on the map. No account and no phone number.
 - **Alerts that say where.** When someone drifts too far from the nearest rider, everyone hears who it is, the street they are on, how far away they are and which direction. It works with the phone locked.
 - **One tap to reach them.** "Navigate to Asha" opens directions to where they are standing right now.
-- **Hold to talk.** Send a quick voice note to the whole group without typing.
+- **Hold to talk.** Your voice reaches the whole group about a second after you let go.
 - **Invite by link.** Share a link on WhatsApp. Friends with Thodari land straight in the ride; friends without it get a page to download the app.
 - **Wake me near my stop.** Pin any place and pick when to ring (500 m to 10 km, or your own). A loud alarm goes off before you arrive, over the lock screen, with no mobile data needed. Slide to stop. Save regular stops like Home or Office to start with one tap. Made for night buses and trains, alone or in a group ride.
 - **Alert me as friends get close.** Waiting for someone to come to you? Pick them, a meeting point (where you are, a saved place or a pin) and 2 or 3 distances. A single chime, then a double chime, then a full alarm over the lock screen when it's time to leave. Until they've met up with the group they show as "on the way", never "separated".
@@ -52,21 +53,21 @@ The app is a preview build that you install yourself. It is not on the Play Stor
 
 - Your location is shared only with people who have your ride code, and only while a ride is on. Ending the ride stops sharing at once.
 - There are no accounts. Your name and colour stay on your phone and are sent along with your position.
-- Positions and voice notes live on the relay only briefly. Riders are forgotten after 12 hours of silence, and voice notes after 30 minutes.
+- Positions and voice notes live on the relay only briefly. Riders are forgotten after 12 hours of silence, and voice notes after 30 minutes. A voice note is only kept at all if someone in the ride isn't connected when you send it.
 
 ## How it works
 
 ```
- phone ──HTTPS──▶ Cloudflare Worker ──▶ one Durable Object per ride
-   ▲   (every 10–120 s:                (keeps the latest position of
-   │    my position in,                 each rider and recent voice
-   └─── everyone's out)                 notes, then forgets them)
+ phone ◀──live link──▶ Cloudflare Worker ──▶ one Durable Object per ride
+                                            (passes positions and voice
+                                             straight on, remembers only the
+                                             latest position of each rider)
 ```
 
 - **App:** React, TypeScript and Vite, packaged for Android and iOS with Capacitor.
 - **Map:** Leaflet with OpenStreetMap tiles.
 - **Background location:** `@capacitor-community/background-geolocation`, plus a small native plugin that asks for the right permissions in-app and posts lock-screen alerts.
-- **Relay:** a Cloudflare Worker with one Durable Object per ride, on the free plan. There are no sockets: each sync is one small request, so the phone's radio can sleep in between.
+- **Relay:** a Cloudflare Worker with one Durable Object per ride, on the free plan. Phones keep one live connection that passes positions and voice straight to the others; the relay sleeps between messages. If the connection drops, they fall back to small requests until it's back.
 - **Accuracy:** noisy GPS fixes are filtered and smoothed on the phone. Separation is measured to the *nearest* other rider, so a long line of riders doesn't cause false alerts.
 
 ## Run it yourself
