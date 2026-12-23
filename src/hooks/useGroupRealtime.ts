@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { computeGroupState, joinedFor, type RawMemberData } from '../services/groupStateEngine';
 import { broadcastLocation, onMembers } from '../services/locationBroadcast';
+import { checkMeetup } from '../services/meetup';
 import { checkFriends } from '../services/friendWatch';
 import type { RelayMember } from '../services/relayClient';
 import { useAppStore } from '../stores/appStore';
@@ -37,8 +38,8 @@ function toRawMember(roomId: string, m: RelayMember): RawMemberData {
  * sync (geoSync sends on movement and on a heartbeat). Group state is computed
  * on the device.
  */
-export function useGroupRealtime() {
-  const activeRoom    = useAppStore((s) => s.activeRoom);
+export function useGroupRealtime(riding: boolean) {
+  const activeRoom    = useAppStore((s) => (riding ? s.activeRoom : null));
   const user          = useAppStore((s) => s.user);
   const setGroupState = useAppStore((s) => s.setGroupState);
   // userId → when they stopped moving (kept across syncs to say "stopped 4 min")
@@ -58,7 +59,9 @@ export function useGroupRealtime() {
       setGroupState(computeGroupState(
         members.map((m) => toRawMember(roomId, m)), settings, context, stoppedSince.current, joinedFor(roomId)
       ));
-      checkFriends(useAppStore.getState().groupState?.members ?? []);
+      const current = useAppStore.getState().groupState?.members ?? [];
+      checkMeetup(current); // first: it may switch the friend alerts on
+      checkFriends(current);
     });
 
     broadcastLocation(roomId, null); // fetch the group right away

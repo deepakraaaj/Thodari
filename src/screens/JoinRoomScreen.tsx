@@ -4,7 +4,8 @@ import { useAppStore } from '../stores/appStore';
 import { getRoom, ROOM_CODE_RE, type RoomMeta } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
-import { ACTIVITIES, TopBar } from '../components/ui/kit';
+import { TopBar } from '../components/ui/kit';
+import { rideKind } from '../utils/meetup';
 
 const clean = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 
@@ -61,14 +62,14 @@ export function JoinRoomScreen() {
     navigate('/active-ride', { replace: true });
   };
 
-  const activity = room ? ACTIVITIES[room.context] ?? ACTIVITIES.biker : null;
+  const activity = room ? rideKind(room) : null;
 
   return (
     <div className="screen">
-      <TopBar title="Join a ride" />
+      <TopBar title="Join with a code" />
       <div className="screen-fill gt-rise" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
         <h1 className="gt-h1" style={{ marginTop: 18 }}>Enter the ride code</h1>
-        <p className="gt-sub" style={{ marginTop: 6 }}>Ask whoever started the ride for their 6-letter code.</p>
+        <p className="gt-sub" style={{ marginTop: 6 }}>Your friend can find it on their screen. It has 6 characters.</p>
 
         <label className={`jr-boxes ${state === 'error' ? 'gt-shake' : ''}`} key={state === 'error' ? error : 'boxes'}>
           {Array.from({ length: 6 }, (_, i) => (
@@ -118,7 +119,7 @@ export function JoinRoomScreen() {
       </div>
 
       <button className="gt-btn gt-btn--primary" disabled={state !== 'found'} onClick={join}>
-        Join ride <Icon name="arrow-right" size={20} />
+        Join and open map <Icon name="arrow-right" size={20} />
       </button>
 
       <style>{`

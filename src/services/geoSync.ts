@@ -13,7 +13,10 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
 import { haversineMeters, secondsSince } from '../utils/math';
 import { filterFix, newFilterState, type FilterState } from '../utils/locationFilter';
-import { broadcastLocation, msSinceLastSync } from './locationBroadcast';
+import { alertsPending, livePositionDue, syncIntervalMs } from '../utils/syncPace';
+import { broadcastLocation, msSinceLastSync, sendLooking, startLive, stopLive } from './locationBroadcast';
+import { onNativeTick } from './liveSocket';
+import { isLive, isWatched, tickLive } from './liveLink';
 import { RidePermissions } from './ridePermissions';
 import { checkArrival } from './arrival';
 import { useAppStore } from '../stores/appStore';
@@ -91,7 +94,12 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
 
   // Time-based sync even when no new fix arrives (stationary, or OS batching
   // fixes): keeps me "online" for others and fetches their positions.
-  if (config.roomId) _syncState.heartbeat = setInterval(heartbeat, HEARTBEAT_TICK_MS);
+  if (config.roomId) {
+    startLive(config.roomId);
+    onNativeTick(heartbeat); // the timer below is frozen a minute after leaving the screen
+    document.addEventListener('visibilitychange', sendLooking);
+    _syncState.heartbeat = setInterval(heartbeat, HEARTBEAT_TICK_MS);
+  }
 
   if (IS_WEB) {
     // Use browser's native geolocation API on web
@@ -194,6 +202,8 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
 }
 
 export async function stopTracking(): Promise<void> {
+  stopLive();
+  document.removeEventListener('visibilitychange', sendLooking);
   if (_syncState.webWatchId !== null) {
     navigator.geolocation.clearWatch(_syncState.webWatchId);
     _syncState.webWatchId = null;
@@ -287,9 +297,6 @@ function checkSyncThreshold(pos: RawPosition): boolean {
   const effectiveMeters  = isStationary
     ? settings.syncThresholdMeters * STATIONARY_POLL_MULTIPLIER
     : settings.syncThresholdMeters;
-  const effectiveSeconds = isStationary
-    ? settings.syncThresholdSeconds * STATIONARY_POLL_MULTIPLIER
-    : settings.syncThresholdSeconds;
 
   if (!lastSyncPosition) return true; // first fix always syncs
 
@@ -298,14 +305,23 @@ function checkSyncThreshold(pos: RawPosition): boolean {
     pos.lat, pos.lng
   );
 
-  const timeSinceSync = (pos.timestamp - lastSyncTime) / 1000;
+  const msSinceSync = pos.timestamp - lastSyncTime;
 
   // Update lastMovedTime when we detect meaningful movement
   if (distMoved > 5) {
     _syncState.lastMovedTime = Date.now();
   }
 
-  return distMoved >= effectiveMeters || timeSinceSync >= effectiveSeconds;
+  if (isLive()) {
+    return livePositionDue({
+      movedM: distMoved,
+      sinceMs: msSinceSync,
+      watched: isWatched(),
+      thresholdMeters: settings.syncThresholdMeters,
+      idleMs: currentIntervalMs(isStationary),
+    });
+  }
+  return distMoved >= effectiveMeters || msSinceSync >= currentIntervalMs(isStationary);
 }
 
 function fireSync(pos: RawPosition): void {
@@ -324,7 +340,6 @@ function fireSync(pos: RawPosition): void {
  * If anyone is drifting or separated, keep full speed so alerts stay prompt.
  */
 const HEARTBEAT_TICK_MS = 5_000;
-const VISIBLE_SYNC_MS = 10_000;
 
 function canRelax(): boolean {
   if (secondsSince(_syncState.lastMovedTime) <= STATIONARY_THRESHOLD_SECONDS) return false;
@@ -333,14 +348,20 @@ function canRelax(): boolean {
   return !members.some((m) => m.status === 'separated' || m.status === 'slow' || m.status === 'coming');
 }
 
+function currentIntervalMs(relaxed: boolean): number {
+  const live = isLive(); // others' positions arrive on their own: no need to keep asking
+  return syncIntervalMs({
+    thresholdSeconds: _config!.settings.syncThresholdSeconds,
+    relaxed,
+    visible: !live && document.visibilityState === 'visible',
+    awaitingFriend: !live && alertsPending(useAppStore.getState().friendWatch),
+  });
+}
+
 function heartbeat(): void {
   if (!_config?.roomId) return;
-  const stationary = canRelax();
-  let dueMs = _config.settings.syncThresholdSeconds * 1000 * (stationary ? STATIONARY_POLL_MULTIPLIER : 1);
-  // On screen the rider is watching (and the display costs far more than a request):
-  // keep the map and voice messages near-live. Locked, keep the battery-friendly pace.
-  if (document.visibilityState === 'visible') dueMs = Math.min(dueMs, VISIBLE_SYNC_MS);
-  if (msSinceLastSync() < dueMs) return;
+  tickLive();
+  if (msSinceLastSync() < currentIntervalMs(canRelax())) return;
 
   const share = !_syncState.isPaused && _config.privacy !== 'anonymous' && _syncState.lastFix;
   if (share) fireSync({ ..._syncState.lastFix!, timestamp: Date.now() });

@@ -7,12 +7,15 @@ import { WelcomeScreen } from './screens/WelcomeScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { JoinRoomScreen } from './screens/JoinRoomScreen';
 import { CreateRoomScreen } from './screens/CreateRoomScreen';
+import { TrackFriendScreen } from './screens/TrackFriendScreen';
 import { ActiveRideScreen } from './screens/ActiveRideScreen';
 import { PostRideScreen } from './screens/PostRideScreen';
 import { DestinationScreen } from './screens/DestinationScreen';
 import { TripScreen } from './screens/TripScreen';
+import { MetSheet } from './components/trip/MetSheet';
 import { WakeOverlay } from './components/trip/WakeOverlay';
 import { useSoloAlarmTracking } from './hooks/useSoloAlarmTracking';
+import { useRideTracking } from './hooks/useRideTracking';
 
 /** Screens that need a profile send first-timers through onboarding (keeping any invite code). */
 function NeedsUser({ children }: { children: ReactNode }) {
@@ -48,6 +51,8 @@ export function App() {
   const location = useLocation();
   useInviteLinks();
   useSoloAlarmTracking();
+  // Not while still inviting (/create) or once the ride is over (/post-ride)
+  useRideTracking(!['/create', '/post-ride'].includes(location.pathname));
   return (
     <div className="page-in" key={location.pathname}>
       <Routes location={location}>
@@ -55,12 +60,14 @@ export function App() {
         <Route path="/" element={<NeedsUser><HomeScreen /></NeedsUser>} />
         <Route path="/join" element={<NeedsUser><JoinRoomScreen /></NeedsUser>} />
         <Route path="/create" element={<NeedsUser><CreateRoomScreen /></NeedsUser>} />
+        <Route path="/track" element={<NeedsUser><TrackFriendScreen /></NeedsUser>} />
         <Route path="/active-ride" element={<NeedsUser><ActiveRideScreen /></NeedsUser>} />
         <Route path="/post-ride" element={<PostRideScreen />} />
         <Route path="/destination" element={<NeedsUser><DestinationScreen /></NeedsUser>} />
         <Route path="/trip" element={<NeedsUser><TripScreen /></NeedsUser>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <MetSheet />
       <WakeOverlay />
     </div>
   );

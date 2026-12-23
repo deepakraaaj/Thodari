@@ -6,11 +6,11 @@ import { RELAY_URL } from '../services/relayClient';
 export const inviteLink = (code: string) => `${RELAY_URL}/j/${code}`;
 
 /** Opens the share sheet with the invite link. Returns true when it fell back to copying it. */
-export async function shareInvite(code: string): Promise<boolean> {
+export async function shareInvite(code: string, message = 'Join my ride on Thodari. Tap to join'): Promise<boolean> {
   const url = inviteLink(code);
-  const text = `Join my ride on Thodari. Tap to join (code ${code}):`;
+  const text = `${message} (code ${code}):`;
   if (Capacitor.isNativePlatform()) {
-    await Share.share({ title: 'Thodari', text, url, dialogTitle: 'Invite your group' }).catch(() => {});
+    await Share.share({ title: 'Thodari', text, url, dialogTitle: 'Send invite' }).catch(() => {});
     return false;
   }
   if (navigator.share) {

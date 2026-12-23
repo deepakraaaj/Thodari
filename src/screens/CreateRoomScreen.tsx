@@ -1,32 +1,25 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { createRoom, ROOM_CODE_ALPHABET } from '../services/relayClient';
+import { startRide } from '../services/startRide';
 import { getContextDefaults } from '../utils/contextDefaults';
 import { formatDistance } from '../utils/math';
 import { shareInvite } from '../utils/invite';
 import type { GroupContext } from '../types';
 import { Icon } from '../components/ui/Icon';
+import { RideCode } from '../components/ui/RideCode';
 import { ACTIVITIES, ACTIVITY_ORDER, Mascot, TopBar } from '../components/ui/kit';
-
-function generateRoomCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
-}
 
 export function CreateRoomScreen() {
   const navigate = useNavigate();
   const user = useAppStore((s) => s.user);
   const defaultContext = useAppStore((s) => s.defaultContext);
-  const setActiveRoom = useAppStore((s) => s.setActiveRoom);
-  const addRoomToList = useAppStore((s) => s.addRoomToList);
 
   const [context, setContext] = useState<GroupContext>(defaultContext);
   const [roomName, setRoomName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [code, setCode] = useState('');
-  const [copied, setCopied] = useState(false);
 
   if (!user) return null;
 
@@ -38,43 +31,12 @@ export function CreateRoomScreen() {
     setError('');
     setLoading(true);
     try {
-      const name = roomName.trim() || fallbackName;
-      // Codes are random; on the rare clash the relay says 409 and we retry.
-      let room = null;
-      for (let tries = 0; tries < 5 && !room; tries++) {
-        room = await createRoom(generateRoomCode(), name, context, user.id);
-      }
-      if (!room) throw new Error('busy');
-
-      setActiveRoom({
-        id: room.code, code: room.code, name: room.name, context,
-        organizer_id: user.id, settings: getContextDefaults(context), myRole: 'organizer',
-      });
-      addRoomToList({
-        id: room.code, code: room.code, name: room.name, context,
-        myRole: 'organizer', last_seen_at: new Date().toISOString(), is_active: true,
-      });
-      setCode(room.code);
+      setCode(await startRide(roomName.trim() || fallbackName, context));
     } catch {
       setError("Couldn't create the ride. Check your internet and try again.");
     } finally {
       setLoading(false);
     }
-  };
-
-  const share = async () => {
-    if (await shareInvite(code)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    }
-  };
-
-  const copy = async (text = code) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch { /* clipboard blocked: the code is on screen anyway */ }
   };
 
   if (code) {
@@ -86,12 +48,7 @@ export function CreateRoomScreen() {
           <h1 className="gt-h1" style={{ marginTop: 12 }}>Your ride is ready</h1>
           <p className="gt-sub" style={{ marginTop: 6 }}>Everyone enters this code to join.</p>
 
-          <button className="cr-code gt-pop" onClick={() => copy()} aria-label={`Ride code ${code}. Tap to copy.`}>
-            {code.split('').map((ch, i) => <span key={i} style={{ animationDelay: `${0.1 + i * 0.05}s` }} className="gt-pop">{ch}</span>)}
-          </button>
-          <div className="cr-copied" aria-live="polite">
-            {copied ? <><Icon name="check" size={16} /> Copied</> : <><Icon name="copy" size={16} /> Tap the code to copy</>}
-          </div>
+          <RideCode code={code} />
 
           <div className="cr-fact">
             <Icon name="bell" size={20} weight="duotone" color="var(--gt-em-d)" />
@@ -99,14 +56,10 @@ export function CreateRoomScreen() {
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <button className="gt-btn gt-btn--secondary" onClick={share}><Icon name="share-2" size={20} /> Send invite</button>
-          <button className="gt-btn gt-btn--primary" onClick={() => navigate('/active-ride', { replace: true })}>Start riding <Icon name="arrow-right" size={20} /></button>
+          <button className="gt-btn gt-btn--secondary" onClick={() => shareInvite(code)}><Icon name="share-2" size={20} /> Send link to group</button>
+          <button className="gt-btn gt-btn--primary" onClick={() => navigate('/active-ride', { replace: true })}><Icon name="map" size={20} /> Open map</button>
         </div>
         <style>{`
-          .cr-code { display: flex; gap: 8px; margin-top: 28px; }
-          .cr-code span { width: 46px; height: 60px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center;
-            font-size: 30px; font-weight: 900; color: var(--gt-ink); box-shadow: inset 0 0 0 2px var(--gt-line), 0 4px 0 var(--gt-line); }
-          .cr-copied { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-weight: 800; font-size: 13.5px; color: var(--gt-em-d); min-height: 20px; }
           .cr-fact { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 28px; padding: 14px 16px; border-radius: var(--gt-r);
             background: var(--gt-em-soft); font-weight: 700; font-size: 14px; color: var(--gt-ink-2); }
           .cr-fact svg { flex-shrink: 0; }
@@ -117,7 +70,7 @@ export function CreateRoomScreen() {
 
   return (
     <div className="screen">
-      <TopBar title="New ride" />
+      <TopBar title="Start a group ride" />
       <div className="screen-fill gt-rise">
         <div className="gt-label" style={{ margin: '12px 0 10px' }}>What kind of ride?</div>
         <div className="cr-acts">

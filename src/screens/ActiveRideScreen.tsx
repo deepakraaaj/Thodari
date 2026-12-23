@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { useGroupRealtime } from '../hooks/useGroupRealtime';
 import { useLocation as useRideLocation } from '../hooks/useLocation';
 import { useGroupState } from '../hooks/useGroupState';
 import { useRideStats } from '../hooks/useRideStats';
@@ -15,6 +14,7 @@ import { FriendAlertSheet } from '../components/ride/FriendAlertSheet';
 import { Icon } from '../components/ui/Icon';
 import { AvatarStack } from '../components/ui/kit';
 import { haversineMeters, formatDistance } from '../utils/math';
+import { endRide, etaOf } from '../services/meetup';
 import { shareInvite } from '../utils/invite';
 import type { MemberLocation } from '../types';
 
@@ -26,15 +26,13 @@ export function ActiveRideScreen() {
   const user = useAppStore((s) => s.user);
   const myPosition = useAppStore((s) => s.myPosition);
   const isPaused = useAppStore((s) => s.isPaused);
-  const setLastRide = useAppStore((s) => s.setLastRide);
   const destination = useAppStore((s) => s.destination);
   const friendWatch = useAppStore((s) => s.friendWatch);
   const meetPoint = useAppStore((s) => s.meetPoint);
   const [params, setParams] = useSearchParams();
   const { members } = useGroupState();
   const { stop, pause5Min, resume } = useRideLocation();
-  const finishStats = useRideStats();
-  useGroupRealtime();
+  useRideStats();
 
   // ?sheet=friends: back from pinning the meeting point on the map
   const [sheet, setSheet] = useState<'riders' | 'settings' | 'friends' | null>(params.get('sheet') === 'friends' ? 'friends' : null);
@@ -62,11 +60,11 @@ export function ActiveRideScreen() {
 
   const others = members.filter((m) => m.userId !== user.id);
   const mine = members.find((m) => m.userId === user.id);
-  const status = describe(others, myPosition, isPaused, mine?.status === 'separated');
+  const status = describe(others, myPosition, isPaused, mine?.status === 'separated', !meetPoint);
 
-  const endRide = async () => {
+  const end = async () => {
     setSheet(null);
-    setLastRide({ name: activeRoom.name, context: activeRoom.context, ...finishStats() });
+    await endRide();
     await stop();
     navigate('/post-ride', { replace: true });
   };
@@ -109,13 +107,18 @@ export function ActiveRideScreen() {
             {myPosition ? `${formatDistance(haversineMeters(myPosition.lat, myPosition.lng, destination.lat, destination.lng))} to your stop` : 'Wake-up alarm on'}
           </button>
         )}
+        {!friendWatch && others.length > 0 && (
+          <button className="ride-wake ride-wake--cta" onClick={() => setSheet('friends')}>
+            <Icon name="bell" size={18} weight="fill" /> {others.length === 1 ? `Alert me when ${first(others[0])} is close` : 'Alert me when friends are close'}
+          </button>
+        )}
         {friendWatch && others
           .filter((m) => friendWatch.friendIds.includes(m.userId) && (friendWatch.fired[m.userId] ?? 0) < friendWatch.breakpoints.length)
           .map((m) => {
             const target = meetPoint ?? myPosition;
             const staleMin = Math.floor((Date.now() - m.timestamp) / 60000);
             const text = staleMin >= 2 ? `last seen ${staleMin} min ago`
-              : target ? `${formatDistance(haversineMeters(m.lat, m.lng, target.lat, target.lng))} to meeting point` : 'on the way';
+              : target ? `${formatDistance(haversineMeters(m.lat, m.lng, target.lat, target.lng))} to ${meetPoint ? `meeting point${etaText(m)}` : 'you'}` : 'on the way';
             return (
               <button key={m.userId} className="ride-wake" onClick={() => setSheet('friends')}>
                 <Icon name="bell" size={16} weight="fill" /> {first(m)} · {text}
@@ -141,7 +144,7 @@ export function ActiveRideScreen() {
 
       {sheet === 'riders' && <RiderSheet onClose={() => setSheet(null)} />}
       {sheet === 'settings' && (
-        <RideSettingsSheet onClose={() => setSheet(null)} onPause={pause5Min} onResume={resume} onEnd={endRide} onFriends={() => setSheet('friends')} />
+        <RideSettingsSheet onClose={() => setSheet(null)} onPause={pause5Min} onResume={resume} onEnd={end} onFriends={() => setSheet('friends')} />
       )}
       {sheet === 'friends' && <FriendAlertSheet onClose={() => setSheet(null)} />}
 
@@ -173,6 +176,7 @@ export function ActiveRideScreen() {
         .ride-chips { position: absolute; z-index: 10; left: 14px; right: 14px; bottom: calc(var(--safe-bottom) + 132px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
         .ride-wake { pointer-events: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px;
           padding: 8px 14px; border-radius: 99px; background: var(--gt-ink); color: #fff; font-weight: 900; font-size: 13.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(17,32,26,.22); }
+        .ride-wake--cta { padding: 12px 18px; font-size: 15px; }
         .ride-wake svg { color: var(--gt-sun); }
         .ride .ptt-label { background: rgba(255,255,255,.92); padding: 3px 10px; border-radius: 99px; }
       `}</style>
@@ -180,7 +184,7 @@ export function ActiveRideScreen() {
   );
 }
 
-function describe(others: MemberLocation[], me: { lat: number; lng: number } | null, paused: boolean, meAway: boolean): { tone: Tone; text: string; action?: string } {
+function describe(others: MemberLocation[], me: { lat: number; lng: number } | null, paused: boolean, meAway: boolean, toMe: boolean): { tone: Tone; text: string; action?: string } {
   if (paused) return { tone: 'idle', text: 'Sharing paused for 5 min' };
   if (others.length === 0) return { tone: 'idle', text: 'Waiting for your group', action: 'Invite' };
 
@@ -195,7 +199,7 @@ function describe(others: MemberLocation[], me: { lat: number; lng: number } | n
   if (slow.length > 1) return { tone: 'slow', text: `${slow.length} riders are falling behind` };
 
   const coming = others.filter((m) => m.status === 'coming');
-  if (coming.length === 1) return { tone: 'ok', text: `${first(coming[0])} is on the way${me ? ` · ${formatDistance(haversineMeters(me.lat, me.lng, coming[0].lat, coming[0].lng))}` : ''}` };
+  if (coming.length === 1) return { tone: 'ok', text: `${first(coming[0])} is ${me ? `${formatDistance(haversineMeters(me.lat, me.lng, coming[0].lat, coming[0].lng))} away${toMe ? etaText(coming[0]) : ''}` : 'on the way'}` };
   if (coming.length > 1) return { tone: 'ok', text: `${coming.length} riders on the way` };
 
   const live = others.filter((m) => m.status !== 'offline');
@@ -203,4 +207,5 @@ function describe(others: MemberLocation[], me: { lat: number; lng: number } | n
   return { tone: 'ok', text: live.length === 1 ? `You and ${first(live[0])} are together` : `All ${live.length + 1} of you together` };
 }
 
+const etaText = (m: MemberLocation) => { const min = etaOf(m); return min ? ` · about ${min} min` : ''; };
 const first = (m: MemberLocation) => m.displayName.split(' ')[0];

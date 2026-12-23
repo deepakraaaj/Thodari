@@ -1,11 +1,11 @@
 import { useNavigate } from 'react-router-dom';
 import { useAppStore, type FriendDraft } from '../../stores/appStore';
-import { applyFriendDraft, rowsToBreakpoints } from '../../services/friendWatch';
+import { applyFriendDraft, DEFAULT_BREAKPOINTS, rowsToBreakpoints } from '../../services/friendWatch';
 import { triggerHaptic } from '../../services/hapticFeedback';
 import { Icon } from '../ui/Icon';
 import { Avatar, Sheet } from '../ui/kit';
 
-const DEFAULT_ROWS: FriendDraft['rows'] = [{ km: '5' }, { km: '2' }, { km: '0.5' }];
+const DEFAULT_ROWS: FriendDraft['rows'] = DEFAULT_BREAKPOINTS.map((b) => ({ km: String(b.m / 1000) }));
 const toneOf = (i: number, n: number) => (i === n - 1 ? 'Alarm' : i === 0 ? '1 chime' : '2 chimes');
 const samePlace = (a: { lat: number; lng: number } | null, b: { lat: number; lng: number }) =>
   !!a && a.lat === b.lat && a.lng === b.lng;

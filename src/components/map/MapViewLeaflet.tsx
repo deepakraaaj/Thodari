@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useAppStore } from '../../stores/appStore';
+import { glideMs, pointAt } from '../../utils/glide';
 import { initials } from '../ui/kit';
 import type { MemberLocation } from '../../types';
 
@@ -41,6 +42,28 @@ export const DEST_ICON = L.divIcon({
 });
 export const RING_STYLE: L.CircleMarkerOptions = { color: '#0FA56E', weight: 2.5, opacity: 0.9, fillColor: '#0FA56E', fillOpacity: 0.12, dashArray: '6 6' };
 
+interface Pin {
+  marker: L.Marker;
+  key: string;
+  from: L.LatLng;
+  to: L.LatLng;
+  startedAt: number;
+  ms: number;
+}
+
+/** Heads for a new position from wherever the pin is now; the frame loop moves it. */
+function sendTo(pin: Pin, to: L.LatLng) {
+  if (pin.to.equals(to)) return;
+  const now = performance.now();
+  pin.ms = glideMs(now - pin.startedAt, pin.to.distanceTo(to));
+  pin.from = pin.marker.getLatLng();
+  pin.to = to;
+  pin.startedAt = now;
+}
+
+const newPin = (marker: L.Marker, key: string): Pin =>
+  ({ marker, key, from: marker.getLatLng(), to: marker.getLatLng(), startedAt: performance.now(), ms: 0 });
+
 interface Props {
   /** Bump to re-frame the whole group and resume following. */
   recenterSignal?: number;
@@ -55,7 +78,7 @@ interface Props {
 export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap, topInset = 0, frameDestination = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const markersRef = useRef<Map<string, { marker: L.Marker; key: string }>>(new Map());
+  const markersRef = useRef<Map<string, Pin>>(new Map());
   const followRef = useRef(true);
   const tapRef = useRef(onMemberTap);
   tapRef.current = onMemberTap;
@@ -98,7 +121,21 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
     const ro = new ResizeObserver(() => { map.invalidateSize({ pan: false }); setSizeTick((n) => n + 1); });
     ro.observe(containerRef.current);
     const markers = markersRef.current;
+
+    // Glide pins between updates. Paused while zooming: Leaflet moves them itself then.
+    let zooming = false;
+    map.on('zoomstart', () => { zooming = true; });
+    map.on('zoomend', () => { zooming = false; });
+    let frame = requestAnimationFrame(function step(now) {
+      frame = requestAnimationFrame(step);
+      if (zooming) return;
+      for (const pin of markers.values()) {
+        if (pin.marker.getLatLng().equals(pin.to)) continue;
+        pin.marker.setLatLng(pointAt(pin.from, pin.to, pin.ms ? (now - pin.startedAt) / pin.ms : 1));
+      }
+    });
     return () => {
+      cancelAnimationFrame(frame);
       clearTimeout(t);
       ro.disconnect();
       el.removeEventListener('touchstart', onTouch);
@@ -123,7 +160,8 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
       const next = isMe ? { key: 'me', icon: ME_ICON } : pinIcon(m);
 
       if (existing) {
-        existing.marker.setLatLng(pos);
+        // My own dot follows this phone's GPS (below); the synced copy is older and would pull it back
+        if (!isMe) sendTo(existing, pos);
         if (existing.key !== next.key) {
           existing.marker.setIcon(next.icon);
           existing.key = next.key;
@@ -132,7 +170,7 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
         const marker = L.marker(pos, { icon: next.icon, zIndexOffset: isMe ? 1000 : 0, keyboard: false })
           .on('click', () => tapRef.current?.(m.userId))
           .addTo(map);
-        markersRef.current.set(m.userId, { marker, key: next.key });
+        markersRef.current.set(m.userId, newPin(marker, next.key));
       }
     }
     for (const [id, { marker }] of markersRef.current) {
@@ -149,8 +187,8 @@ export function MapViewLeaflet({ recenterSignal = 0, onFollowChange, onMemberTap
     if (!map || !myPosition || !userId) return;
     const pos = L.latLng(myPosition.lat, myPosition.lng);
     const mine = markersRef.current.get(userId);
-    if (mine) mine.marker.setLatLng(pos);
-    else markersRef.current.set(userId, { marker: L.marker(pos, { icon: ME_ICON, zIndexOffset: 1000, keyboard: false }).addTo(map), key: 'me' });
+    if (mine) sendTo(mine, pos);
+    else markersRef.current.set(userId, newPin(L.marker(pos, { icon: ME_ICON, zIndexOffset: 1000, keyboard: false }).addTo(map), 'me'));
   }, [myPosition, userId]);
 
   // Wake-up stop: pin plus the circle where the alarm rings

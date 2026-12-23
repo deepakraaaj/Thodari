@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from 'react';
-import { useAppStore, type RideStats, type RideSummary } from '../stores/appStore';
+import { useEffect } from 'react';
+import { useAppStore, type RideStats } from '../stores/appStore';
 import { haversineMeters } from '../utils/math';
 
 const MIN_STEP_M = 8;      // ignore GPS jitter while standing still
@@ -48,15 +48,4 @@ export function useRideStats() {
     const now = separatedCount > 0;
     update((s) => (now === s.separated ? {} : { separated: now, alerts: s.alerts + (now ? 1 : 0) }));
   }, [separatedCount]);
-
-  return useCallback((): Omit<RideSummary, 'name' | 'context'> => {
-    const s = useAppStore.getState().rideStats;
-    return {
-      startedAt: s?.startedAt ?? Date.now(),
-      endedAt: Date.now(),
-      distanceM: s?.distanceM ?? 0,
-      maxRiders: s?.maxRiders ?? 1,
-      alerts: s?.alerts ?? 0,
-    };
-  }, []);
 }

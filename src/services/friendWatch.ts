@@ -15,6 +15,9 @@ export type { Breakpoint };
 // Same rule as the wake-up alarm: rough cell-tower fixes don't count
 const MAX_ACCURACY_M = 150;
 
+/** Used unless the rider picks their own. */
+export const DEFAULT_BREAKPOINTS: Breakpoint[] = [{ m: 5000 }, { m: 2000 }, { m: 500 }];
+
 export type FriendTone = 'chime1' | 'chime2' | 'alarm';
 
 /** Tone for breakpoint `index` of `count` (outermost first): last one is the alarm. */

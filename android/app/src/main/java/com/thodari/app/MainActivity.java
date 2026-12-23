@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RidePermissionsPlugin.class);
+        registerPlugin(LiveSocketPlugin.class);
         super.onCreate(savedInstanceState);
         ArrivalAlarm.attach(this);
         drawEdgeToEdge();

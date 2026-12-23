@@ -12,7 +12,7 @@ type State = 'idle' | 'recording' | 'sending' | 'sent' | 'error';
 
 const VOICE_NOTIFICATION_ID = 7303;
 
-/** Hold-to-talk button + "who's talking" pill. Clips arrive on the next sync. */
+/** Hold-to-talk button + "who's talking" pill. Clips arrive over the live connection. */
 export function PushToTalk() {
   const roomId = useAppStore((s) => s.activeRoom?.id);
   const [state, setState] = useState<State>('idle');

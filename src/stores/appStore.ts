@@ -113,6 +113,8 @@ interface AppState {
   meetPoint: MeetPoint | null;
   friendWatch: FriendWatch | null;
   friendDraft: FriendDraft | null;   // not persisted
+  alertsArmedFor: string | null;     // "Track a friend" ride whose alerts were switched on for me
+  metFriend: string | null;          // asking "You've met …! Stop sharing?" (not persisted)
 
   // Trip
   activeTrip: ActiveTrip | null;
@@ -212,6 +214,8 @@ export const useAppStore = create<AppState>()(
       meetPoint:          null,
       friendWatch:        null,
       friendDraft:        null,
+      alertsArmedFor:     null,
+      metFriend:          null,
 
       setUser:           (user) => set({ user }),
       setAuthLoading:    (v)    => set({ isAuthLoading: v }),
@@ -270,6 +274,7 @@ export const useAppStore = create<AppState>()(
           messages:           [],
           rideSetup:          DEFAULT_RIDE_SETUP,
           friendWatch:        null,
+          metFriend:          null,
         }),
     }),
     {
@@ -288,6 +293,7 @@ export const useAppStore = create<AppState>()(
         savedPlaces: state.savedPlaces,
         meetPoint: state.meetPoint,
         friendWatch: state.friendWatch,
+        alertsArmedFor: state.alertsArmedFor,
       }),
     }
   )

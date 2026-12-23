@@ -46,6 +46,7 @@ export interface VoiceClip {
   mime: string;
   data: string; // base64
   dur: number;  // seconds
+  cid?: string; // unique per clip, so a resend isn't played twice
 }
 
 export interface IncomingVoice extends VoiceClip {

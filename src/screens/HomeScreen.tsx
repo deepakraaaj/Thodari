@@ -4,7 +4,8 @@ import { useAppStore, type SavedPlace } from '../stores/appStore';
 import { getRoom } from '../services/relayClient';
 import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
-import { ACTIVITIES, Avatar, Brand, Mascot, Sheet } from '../components/ui/kit';
+import { rideKind } from '../utils/meetup';
+import { Avatar, Brand, Mascot, Sheet } from '../components/ui/kit';
 import type { RoomListItem } from '../types';
 
 function ago(iso: string): string {
@@ -34,6 +35,7 @@ export function HomeScreen() {
 
   const [opening, setOpening] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const [deleting, setDeleting] = useState<RoomListItem | 'all' | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [editName, setEditName] = useState(user?.display_name ?? '');
 
@@ -92,7 +94,6 @@ export function HomeScreen() {
   };
 
   const first = user.display_name.split(' ')[0];
-  const last = roomList[0];
 
   return (
     <div className="screen">
@@ -106,15 +107,33 @@ export function HomeScreen() {
       <section className="home-hero">
         <div className="home-halo gt-pop"><Mascot size={92} className="gt-bob" /></div>
         <p className="gt-sub" style={{ marginTop: 14 }}>{greeting()}, {first}</p>
-        <h1 className="gt-h1" style={{ marginTop: 2 }}>Ready to roll?</h1>
+        <h1 className="gt-h1" style={{ marginTop: 2 }}>What do you want to do?</h1>
       </section>
 
       <div className="home-actions">
-        <button className="gt-btn gt-btn--primary" onClick={() => navigate('/create')}>
-          <Icon name="plus" size={20} /> Start a ride
+        <button className="gt-tile home-track" onClick={() => navigate('/track')}>
+          <span className="gt-tile-icon"><Icon name="map-pin" size={26} weight="fill" /></span>
+          <span style={{ flex: 1 }}>
+            <span className="gt-tile-title" style={{ display: 'block' }}>Track a friend</span>
+            <span className="gt-tile-desc" style={{ display: 'block' }}>Your phone rings when they're close</span>
+          </span>
+          <Icon name="chevron-right" size={20} />
         </button>
-        <button className="gt-btn gt-btn--secondary" onClick={() => navigate('/join')}>
-          <Icon name="key" size={20} /> Join with code
+        <button className="gt-tile" onClick={() => navigate('/create')}>
+          <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name="users-three" size={24} weight="duotone" /></span>
+          <span style={{ flex: 1 }}>
+            <span className="gt-tile-title" style={{ display: 'block' }}>Start a group ride</span>
+            <span className="gt-tile-desc" style={{ display: 'block' }}>Get an alert if anyone falls behind</span>
+          </span>
+          <Icon name="chevron-right" size={18} color="#B9C3BE" />
+        </button>
+        <button className="gt-tile" onClick={() => navigate('/join')}>
+          <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name="key" size={24} weight="duotone" /></span>
+          <span style={{ flex: 1 }}>
+            <span className="gt-tile-title" style={{ display: 'block' }}>Join with a code</span>
+            <span className="gt-tile-desc" style={{ display: 'block' }}>A friend sent you a 6-letter code</span>
+          </span>
+          <Icon name="chevron-right" size={18} color="#B9C3BE" />
         </button>
         {destination && (
           <button className="gt-tile" onClick={() => navigate('/trip')}>
@@ -147,35 +166,57 @@ export function HomeScreen() {
 
       {roomList.length > 0 ? (
         <section style={{ marginTop: 30 }}>
-          <div className="gt-label" style={{ marginBottom: 10 }}>Your crews</div>
+          <div className="home-recent">
+            <span className="gt-label">Recent rides</span>
+            <button className="home-clear" onClick={() => setDeleting('all')}>Delete all</button>
+          </div>
           <div className="home-crews">
             {roomList.map((r, i) => {
-              const a = ACTIVITIES[r.context] ?? ACTIVITIES.biker;
+              const a = rideKind(r);
               return (
-                <button key={r.code} className="home-crew gt-card gt-rise" style={{ animationDelay: `${i * 0.04}s` }} onClick={() => resumeRoom(r)}>
+                <div key={r.code} className="home-crew gt-card gt-rise" style={{ animationDelay: `${i * 0.04}s` }}>
+                <button className="home-crew-open" onClick={() => resumeRoom(r)}>
                   <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name={a.icon} size={24} weight="duotone" /></span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span className="home-crew-name">{r.name}</span>
                     <span className="home-crew-meta">{a.label} · {ago(r.last_seen_at)}</span>
                   </span>
-                  {opening === r.code ? <span className="gt-spinner" /> : <Icon name="chevron-right" size={18} color="#B9C3BE" />}
+                  {opening === r.code && <span className="gt-spinner" />}
                 </button>
+                <button className="home-crew-del" onClick={() => setDeleting(r)} aria-label={`Delete ${r.name}`}><Icon name="trash" size={20} /></button>
+                </div>
               );
             })}
           </div>
-          {last && <p className="gt-sub gt-center" style={{ fontSize: 13, marginTop: 14 }}>Tap a crew to ride with them again</p>}
+          <p className="gt-sub gt-center" style={{ fontSize: 13, marginTop: 14 }}>Tap a ride to open it again</p>
         </section>
       ) : (
         <section className="home-empty">
           <Icon name="users-three" size={28} weight="duotone" color="var(--gt-em-d)" />
           <div>
-            <div style={{ fontWeight: 900 }}>No crews yet</div>
-            <div className="gt-sub" style={{ fontSize: 13.5 }}>Start a ride and share the code, or join a friend's ride.</div>
+            <div style={{ fontWeight: 900 }}>No rides yet</div>
+            <div className="gt-sub" style={{ fontSize: 13.5 }}>Rides you start or join show up here.</div>
           </div>
         </section>
       )}
 
       {toast && <div className="home-toast gt-pop" role="status">{toast}</div>}
+
+      {deleting && (
+        <Sheet label="Delete history" onClose={() => setDeleting(null)}>
+          <div style={{ textAlign: 'center', padding: '6px 4px 18px' }}>
+            <div className="gt-h2">{deleting === 'all' ? 'Delete all recent rides?' : `Delete "${deleting.name}"?`}</div>
+            <p className="gt-sub" style={{ marginTop: 8 }}>{deleting === 'all' ? 'They come' : 'It comes'} off this phone only. You can't undo this.</p>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <button className="gt-btn gt-btn--warn" onClick={() => {
+              setRoomList(deleting === 'all' ? [] : roomList.filter((r) => r.code !== deleting.code));
+              setDeleting(null);
+            }}><Icon name="trash" size={20} /> {deleting === 'all' ? 'Delete all' : 'Delete'}</button>
+            <button className="gt-btn gt-btn--ghost" onClick={() => setDeleting(null)}>Keep</button>
+          </div>
+        </Sheet>
+      )}
 
       {profileOpen && (
         <Sheet label="Your profile" onClose={saveName}>
@@ -197,6 +238,11 @@ export function HomeScreen() {
         .home-hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin: 18px 0 24px; }
         .home-halo { width: 140px; height: 140px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
           background: radial-gradient(circle at 50% 42%, #fff 0%, var(--gt-em-soft) 68%, transparent 70%); }
+        .home-track { padding: 18px 16px; background: var(--gt-em); color: #fff; box-shadow: 0 5px 0 var(--gt-em-d), 0 10px 18px rgba(15, 165, 110, 0.22); }
+        .home-track:active { box-shadow: none; }
+        .home-track .gt-tile-icon { background: #fff; }
+        .home-track .gt-tile-title { font-size: 19px; }
+        .home-track .gt-tile-desc { color: #fff; font-size: 14px; }
         .home-actions { display: flex; flex-direction: column; gap: 14px; }
         .home-places { display: flex; gap: 8px; overflow-x: auto; margin: -4px -20px 0; padding: 0 20px 2px; scrollbar-width: none; }
         .home-places::-webkit-scrollbar { display: none; }
@@ -205,8 +251,12 @@ export function HomeScreen() {
         .home-place:active { transform: scale(.95); }
         .home-place svg { color: var(--gt-sun-d); }
         .home-crews { display: flex; flex-direction: column; gap: 10px; }
-        .home-crew { display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-align: left; transition: transform .1s; }
-        .home-crew:active { transform: scale(.98); }
+        .home-crew { display: flex; align-items: center; }
+        .home-crew-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 0 12px 14px; text-align: left; }
+        .home-crew-del { width: 52px; align-self: stretch; display: flex; align-items: center; justify-content: center; color: var(--gt-mute); }
+        .home-crew-del:active, .home-clear:active { opacity: .5; }
+        .home-recent { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+        .home-clear { padding: 10px 0 10px 14px; font-weight: 900; font-size: 13.5px; color: var(--gt-warn-d); }
         .home-crew-name { display: block; font-weight: 900; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .home-crew-meta { display: block; font-weight: 700; font-size: 13px; color: var(--gt-mute); }
         .home-empty { display: flex; gap: 14px; align-items: center; margin-top: 30px; padding: 16px; border-radius: var(--gt-r);

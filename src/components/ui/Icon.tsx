@@ -5,7 +5,7 @@ import {
   FlagCheckered, FlowerLotus, GasPump, GearSix, Hand, Info, Key, Lightning,
   Lock, MagnifyingGlass, MapPin, MapTrifold, Microphone, Motorcycle, Mountains,
   NavigationArrow, Package, Path, Plus, QrCode, ShareNetwork, ShieldCheck, SignOut,
-  SpeakerHigh, SpeakerSlash, Timer, User, Users, UsersThree, Vibrate, Warning,
+  SpeakerHigh, SpeakerSlash, Timer, Trash, User, Users, UsersThree, Vibrate, Warning,
   WarningCircle, X,
 } from '@phosphor-icons/react';
 import type { IconProps as PhosphorProps, IconWeight } from '@phosphor-icons/react';
@@ -25,6 +25,7 @@ const ICONS = {
   info: Info,
   plus: Plus,
   x: X,
+  trash: Trash,
   search: MagnifyingGlass,
   settings: GearSix,
   'log-out': SignOut,
