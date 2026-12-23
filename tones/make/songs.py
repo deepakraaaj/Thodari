@@ -116,7 +116,7 @@ SONGS = {
         ((0, 11, 5), (6, 12, 2), (8, 14, 5), (14, 7, 2)))),
 }
 
-def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1.):
+def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1., low=1.):
     """Lays one bar of the song (or its first `steps`) into the mix. full: 0 = light, 1 = whole band."""
     s = SONGS[name]; ch = s['chords'][bar]; root = s['roots'][bar]; notes = tune or s['tune'][bar]
     T = lambda k: at + k * step + (s['swing'] if k % 2 else 0)
@@ -139,7 +139,7 @@ def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1.):
             if k < steps:
                 for j, n in enumerate(ch[1:]): m.add(T(k) + j * .006, string(hz(n), .22, .5, .985), .2, (-.6, .6, 0)[j], .2)
         for k, l, g in ((0, 3, 0), (3, 3, 0), (6, 2, 0), (8, 3, 0), (11, 3, 0), (14, 2, 5)):
-            if k < steps and full: m.add(T(k), sub(hz(root + (12 if k in (6, 14) else 0)), l * step, g), .42 * full, 0, 0)
+            if k < steps and full: m.add(T(k), sub(hz(root + (12 if k in (6, 14) else 0)), l * step, g), .42 * full * low, 0, 0)
         for k in range(steps):
             if k % 4 == 0: m.add(T(k), kick(), .6 * pulse, 0, 0)
             if k in (3, 6, 11, 14): m.add(T(k), parai(1.), .62 * pulse, .12, .14)
@@ -156,7 +156,7 @@ def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1.):
             if full: m.add(T(k + 1), string(hz(n + 12), .4, .4, .994, .6), .16, .45, .35)
         for j, n in enumerate(ch[1:]): m.add(at, strings(hz(n), steps * step + .2), .15 + .04 * full, (-.7, .7, .1)[j], .45)
         for k, l in ((0, 6), (7, 3), (10, 5)):
-            if k < steps and full: m.add(T(k), sub(hz(root + 12), l * step, 3), .42 * full, 0, 0)
+            if k < steps and full: m.add(T(k), sub(hz(root + 12), l * step, 3), .42 * full * low, 0, 0)
         for k in range(steps):
             if k in (0, 7, 10): m.add(T(k), kick(), .8 * pulse, 0, 0); m.add(T(k), thavil(.7), .45 * pulse, 0, .05)
             if k in (4, 12): m.add(T(k), clap(), .8 * pulse, 0, .35); m.add(T(k), snap(), .5 * pulse, .1, .3)
@@ -165,13 +165,13 @@ def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1.):
         if bar in (1, 3) and full:
             m.add(T(8 if bar == 1 else 12), vox(hz(ch[2] + 12 if ch[2] < 0 else ch[2]), 3 * step, 'o'), .26 * full, .3, .6)
 
-def master(m, loud, room, bright=18000):
+def master(m, loud, room, bright=18000, bass=1.):
     """Heavy low end that works everywhere: real sub for earphones and car speakers, plus its
     overtones (150-600 Hz), which are what a phone speaker can play and the ear hears as bass."""
     dry = highpass(m.dry, 38)
     low = lowpass(dry.mean(1), 130, 3)               # bass stays in the middle
     growl = lowpass(highpass(np.tanh(3.5 * low / (np.abs(low).max() + 1e-9)), 150), 600)
-    m.dry = dry + (.8 * low + .55 * np.abs(low).max() * growl)[:, None] + .5 * highpass(dry, 4500)
+    m.dry = dry + bass * (.8 * low + .55 * np.abs(low).max() * growl)[:, None] + .5 * highpass(dry, 4500)
     wet = highpass(m.wet, 150)                       # no echo on the bass, or it turns to mud
     m.wet = wet + .5 * highpass(wet, 4500)
     return m.render(loud, room, bright)
@@ -180,12 +180,12 @@ def loop(name, loud, bpm=None, lift=False):
     step = 60 / (bpm or SONGS[name]['bpm']) / 4
     m = Mix(64 * step, loop=True)
     for b in range(4):
-        bar_of(m, name, b, b * 16 * step, step)
+        bar_of(m, name, b, b * 16 * step, step, low=.4 if lift else 1.)
         if lift:  # wake-up: a bell an octave up on every beat, so it can't be slept through
             for k, n, l in SONGS[name]['tune'][b]:
                 m.add((b * 16 + k) * step, string(hz(n + 12 if n < 15 else n), .35, .95, .992), .5, .3 * (-1) ** k, .2)
             for k in range(0, 16, 4): m.add((b * 16 + k + 2) * step, clap(), .4, 0, .2)
-    return master(m, loud, .7)
+    return master(m, loud, .7, bass=.2 if lift else 1.)  # wake-up: loudness matters more than bass
 
 def friend_coming(name):
     step = 60 / SONGS[name]['bpm'] / 4; m = Mix(2.3)
@@ -230,4 +230,4 @@ if __name__ == '__main__':
         for fn in (friend_coming, friend_closer, voice_message, met):
             sf.write(out / f'{fn.__name__}.wav', fn(name), RATE, subtype='PCM_16')
         sf.write(out / 'kelambu.wav', loop(name, -10), RATE, subtype='PCM_16')
-        sf.write(out / 'wake_up.wav', loop(name, -6, 116 if name == 'kuthu' else 104, True), RATE, subtype='PCM_16')
+        sf.write(out / 'wake_up.wav', loop(name, -6.5, 116 if name == 'kuthu' else 104, True), RATE, subtype='PCM_16')
