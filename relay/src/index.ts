@@ -101,14 +101,17 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 function invitePage(code: string, meta: RoomMeta | null): Response {
   const open = `intent://join/${code}#Intent;scheme=thodari;package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(APK_URL)};end`;
   const title = meta ? esc(meta.name) : 'This ride has ended';
-  const sub = meta
+  const meetup = meta?.name.startsWith('Meet up with '); // "Track a friend", see src/utils/meetup.ts in the app
+  const sub = meetup
+    ? 'See each other on one map and talk with one tap until you meet.'
+    : meta
     ? `${ACTIVITY[meta.context] ?? 'Ride'} on Thodari. Join to see everyone on one map and get an alert if anyone falls behind.`
     : 'Ask your group for a new invite link.';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${meta ? `Join ${title} on Thodari` : 'Thodari'}</title>
 <meta property="og:title" content="${meta ? `Join ${title} on Thodari` : 'Thodari'}">
-<meta property="og:description" content="No one gets left behind. Tap to join the ride.">
+<meta property="og:description" content="${meetup ? 'See how far I am and talk to me with one tap. Tap to join.' : 'No one gets left behind. Tap to join the ride.'}">
 <meta name="theme-color" content="#FAFAF7">
 <style>
 *{box-sizing:border-box;margin:0}body{font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif;background:#FAFAF7;color:#11201A;
