@@ -7,7 +7,7 @@ import { Icon } from '../components/ui/Icon';
 import { rideKind } from '../utils/meetup';
 import { Avatar, Brand, Sheet } from '../components/ui/kit';
 import { ArtDefs } from '../components/pictures/art';
-import { CodePicture, GroupPicture, TrackPicture, WakePicture } from '../components/pictures/HomePictures';
+import { TrackPicture, WakePicture } from '../components/pictures/HomePictures';
 import { TonePicker } from '../components/ui/TonePicker';
 import type { RoomListItem } from '../types';
 
@@ -35,6 +35,7 @@ export function HomeScreen() {
   const [toast, setToast] = useState('');
   const [deleting, setDeleting] = useState<RoomListItem | 'all' | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [allRides, setAllRides] = useState(false);
   const [editName, setEditName] = useState(user?.display_name ?? '');
 
   useEffect(() => {
@@ -91,23 +92,18 @@ export function HomeScreen() {
     navigate('/trip');
   };
 
-  const first = user.display_name.split(' ')[0];
-
   return (
     <div className="screen">
       <header className="home-head">
         <Brand />
-        <button className="home-how" onClick={() => navigate('/how')} aria-label="How it works"><Icon name="play" size={20} weight="fill" /> <span>How it works</span></button>
+        <button className="home-how" onClick={() => navigate('/how')} aria-label="How it works"><Icon name="play" size={26} weight="fill" /></button>
         <button className="home-me" onClick={() => { setEditName(user.display_name); setProfileOpen(true); }} aria-label="Your profile">
           <Avatar name={user.display_name} color={user.avatar_color} size={40} />
         </button>
       </header>
 
       <ArtDefs />
-      <section className="home-hero">
-        <p className="gt-sub">Hi {first}</p>
-        <h1 className="gt-h1">Find your friends on the map</h1>
-      </section>
+      <h1 className="gt-h1 home-title">Find your friends on the map</h1>
 
       <div className="home-actions">
         {destination && (
@@ -127,22 +123,14 @@ export function HomeScreen() {
             <span className="gt-tile-desc">Your phone rings when they're close</span>
           </span>
         </button>
-        <div className="home-pair">
-          <button className="home-card" onClick={() => navigate('/create')}>
-            <GroupPicture />
-            <span className="home-card-text">
-              <span className="gt-tile-title">Start a group ride</span>
-              <span className="gt-tile-desc">Know if anyone falls behind</span>
-            </span>
-          </button>
-          <button className="home-card" onClick={() => navigate('/join')}>
-            <CodePicture />
-            <span className="home-card-text">
-              <span className="gt-tile-title">Join with a code</span>
-              <span className="gt-tile-desc">Got 6 letters from a friend?</span>
-            </span>
-          </button>
-        </div>
+        <button className="gt-tile" onClick={() => navigate('/create')}>
+          <span className="gt-tile-icon" style={{ background: 'var(--gt-em-soft)' }}><Icon name="users" size={24} weight="fill" /></span>
+          <span className="gt-tile-title">Start a group ride</span>
+        </button>
+        <button className="gt-tile" onClick={() => navigate('/join')}>
+          <span className="gt-tile-icon" style={{ background: '#E6EEFE', color: '#2F6BDB' }}><Icon name="key" size={24} weight="fill" /></span>
+          <span className="gt-tile-title">Join with a code</span>
+        </button>
       </div>
 
       <h2 className="home-label">Travelling alone?</h2>
@@ -169,10 +157,12 @@ export function HomeScreen() {
         <section>
           <div className="home-recent">
             <h2>Recent rides</h2>
-            <button className="home-clear" onClick={() => setDeleting('all')}>Delete all</button>
+            {allRides
+              ? <button className="home-clear" onClick={() => setDeleting('all')}>Delete all</button>
+              : <button className="home-more" onClick={() => setAllRides(true)}>{roomList.length > 1 ? 'See all' : 'Edit'}</button>}
           </div>
           <div className="home-crews">
-            {roomList.map((r, i) => {
+            {(allRides ? roomList : roomList.slice(0, 1)).map((r, i) => {
               const a = rideKind(r);
               return (
                 <div key={r.code} className="home-crew gt-card gt-rise" style={{ animationDelay: `${i * 0.04}s` }}>
@@ -184,12 +174,11 @@ export function HomeScreen() {
                   </span>
                   {opening === r.code && <span className="gt-spinner" />}
                 </button>
-                <button className="home-crew-del" onClick={() => setDeleting(r)} aria-label={`Delete ${r.name}`}><Icon name="trash" size={20} /></button>
+                {allRides && <button className="home-crew-del" onClick={() => setDeleting(r)} aria-label={`Delete ${r.name}`}><Icon name="trash" size={20} /></button>}
                 </div>
               );
             })}
           </div>
-          <p className="gt-sub gt-center" style={{ fontSize: 13, marginTop: 14 }}>Tap a ride to open it again</p>
         </section>
       )}
 
@@ -227,15 +216,11 @@ export function HomeScreen() {
 
       <style>{`
         .home-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
-        .home-how { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: 0 10px 0 auto; padding: 0 14px 0 10px; border-radius: 99px;
-          background: var(--gt-em-soft); color: var(--gt-em-d); font-weight: 700; font-size: 13px; white-space: nowrap; }
-        .home-how:active { transform: scale(.95); }
-        @media (max-width: 345px) { .home-how { padding: 0 10px; } .home-how span { display: none; } }
+        .home-how { display: flex; padding: 9px; margin: 0 6px 0 auto; color: var(--gt-em-d); }
+        .home-how:active { transform: scale(.92); }
         .home-me { border-radius: 50%; transition: transform .1s; }
         .home-me:active { transform: scale(.92); }
-        .home-hero { margin: 14px 0 16px; }
-        .home-hero .gt-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .home-hero .gt-h1 { font-size: 24px; }
+        .home-title { margin: 16px 0; font-size: 24px; }
         .home-label, .home-recent h2 { font-size: 14px; font-weight: 700; color: var(--gt-ink-2); }
         .home-label { margin: 24px 0 10px; }
         .home-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; text-align: left; border-radius: 20px; background: #fff;
@@ -252,7 +237,6 @@ export function HomeScreen() {
         .home-card--main .gt-tile-desc { font-size: 13.5px; color: #fff; }
         .home-card--wide { flex-direction: row; align-items: center; min-height: 96px; }
         .home-card--wide > svg { width: 126px; align-self: stretch; flex-shrink: 0; }
-        .home-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
         .home-actions { display: flex; flex-direction: column; gap: 14px; }
         .home-places { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 2px; scrollbar-width: none; }
         .home-places::-webkit-scrollbar { display: none; }
@@ -264,8 +248,9 @@ export function HomeScreen() {
         .home-crew { display: flex; align-items: center; }
         .home-crew-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 0 12px 14px; text-align: left; }
         .home-crew-del { width: 52px; align-self: stretch; display: flex; align-items: center; justify-content: center; color: var(--gt-mute); }
-        .home-crew-del:active, .home-clear:active { opacity: .5; }
+        .home-crew-del:active, .home-clear:active, .home-more:active { opacity: .5; }
         .home-recent { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 4px; }
+        .home-more { padding: 10px 0 10px 14px; font-weight: 700; font-size: 13.5px; color: var(--gt-em-d); }
         .home-clear { padding: 10px 0 10px 14px; font-weight: 700; font-size: 13.5px; color: var(--gt-warn-d); }
         .home-crew-name { display: block; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .home-crew-meta { display: block; font-weight: 500; font-size: 13px; color: var(--gt-mute); }

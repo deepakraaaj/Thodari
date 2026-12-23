@@ -28,15 +28,15 @@ const place = ({ x, y, s = 1 }: At) => `translate(${x} ${y}) scale(${s})`;
 
 /* ── People and pins ─────────────────────────────────── */
 
-export type Who = 'asha' | 'ravi' | 'you';
+export type Who = 'deepu' | 'gopu' | 'you';
 
 const PEOPLE: Record<Who, { color: string; bg: string; shirt: string; skin: string; back?: ReactNode; hair: ReactNode }> = {
-  asha: {
+  deepu: {
     color: '#3F7FF0', bg: '#DCE8FF', shirt: '#3F7FF0', skin: '#C98B62',
     back: <path d="M-10-36c0-8 4-12 10-12s10 4 10 12v15h-20z" fill="#2A1A17" />,
     hair: <><path d="M-8.3-33c-.6-8 3-12.2 8.3-12.2S8.9-41 8.3-33c-1.7-4-5-6-8.3-7.5C-3.3-39-6.6-37-8.3-33z" fill="#2A1A17" /><circle cy="-38" r=".9" fill="#D5304B" /></>,
   },
-  ravi: {
+  gopu: {
     color: '#E8932A', bg: '#FFEBCF', shirt: '#8A4FD0', skin: '#A96F4A',
     hair: <>
       <path d="M-8.6-34c-1-8 3-12 8.6-12s9.6 4 8.6 12c-1-3-2-4.5-3.5-5.5-4 1.2-8 1-10.7 0-1.5 1-2.5 2.5-3 5.5z" fill="#1D1614" />
@@ -84,9 +84,9 @@ const Face = memo(function Face({ who }: { who: Who }) {
   );
 });
 
-export function PersonPin({ who, color, ...at }: At & { who: Who; color?: string }) {
+export const PersonPin = memo(function PersonPin({ who, color, ...at }: At & { who: Who; color?: string }) {
   return <Drop {...at} color={color ?? PEOPLE[who].color}><Face who={who} /></Drop>;
-}
+});
 
 export function StopPin(at: At) {
   return <Drop {...at} color="#F0A020"><Alarm x={-14} y={-47} size={28} weight="fill" color="#fff" /></Drop>;
@@ -103,21 +103,20 @@ export function Tag({ x, y, w, text, alert }: At & { w: number; text: string; al
   );
 }
 
-/** An alert that looks like a phone notification. `show` goes 0 to 1; `tilt` shakes the icon. */
-export function Notice({ show, title, body, color, icon, tilt }: { show: number; title: string; body: string; color: string; icon: 'bell' | 'alarm'; tilt: number }) {
-  if (show <= 0) return null;
+/** An alert that looks like a phone notification, centred on 0,0. The icon rings by CSS (.art-ring). */
+export const Notice = memo(function Notice({ title, body, color, icon }: { title: string; body: string; color: string; icon: 'bell' | 'alarm' }) {
   const I = icon === 'bell' ? Bell : Alarm;
   return (
-    <g transform={`translate(180 ${14 + 34 * show})`} opacity={show}>
+    <>
       <rect x="-150" y="-24" width="300" height="60" rx="20" fill={SHADE} opacity=".14" />
       <rect x="-150" y="-28" width="300" height="60" rx="20" fill="#fff" />
       <rect x="-140" y="-18" width="40" height="40" rx="13" fill={color} />
-      <g transform={`translate(-120 2) rotate(${tilt})`}><I x={-12.5} y={-12.5} size={25} weight="fill" color="#fff" /></g>
+      <g transform="translate(-120 2)"><g className="art-ring"><I x={-12.5} y={-12.5} size={25} weight="fill" color="#fff" /></g></g>
       <text x="-88" y="-2" fontWeight="700" fontSize="15.5" fill={INK}>{title}</text>
       <text x="-88" y="17" fontWeight="500" fontSize="12.5" fill="#5F6F68">{body}</text>
-    </g>
+    </>
   );
-}
+});
 
 /* ── Map ─────────────────────────────────────────────── */
 
@@ -154,15 +153,15 @@ export function Road({ d, w, night }: { d: string; w: number; night?: boolean })
   );
 }
 
-/** The story's town, 360 x 336. It carries on above y = 0 to fill the space behind the status bar. */
+/** The story's town. The story happens in 360 x 336; the town carries on above and below to fill any screen. */
 export const Town = memo(function Town({ road, night }: { road: string; night?: boolean }) {
   return (
     <>
-      <rect y="-120" width="360" height="456" fill={night ? '#1B3644' : '#E6EFDD'} />
-      <path d="M236-120V-10C232 56 292 92 370 82V-120z" fill={night ? '#142B38' : 'url(#art-water)'} />
+      <rect y="-300" width="360" height="1200" fill={night ? '#1B3644' : '#E6EFDD'} />
+      <path d="M236-300V-10C232 56 292 92 370 82V-300z" fill={night ? '#142B38' : 'url(#art-water)'} />
       <path d="M262 22q9-6 18 0t18 0M306 48q9-6 18 0t18 0" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" fill="none" opacity={night ? 0.12 : 0.7} />
       <rect x="-10" y="60" width="104" height="96" rx="22" fill={night ? '#21434F' : '#CFE6C3'} />
-      <Road d="M112-120V346M-10 184H112M252 346V190M252 296H370" w={9} night={night} />
+      <Road d="M112-300V900M-10 184H112M252 900V190M252 296H370M-10 420H370M112 560H370" w={9} night={night} />
       <Road d={road} w={20} night={night} />
       <path d={road} stroke={night ? '#7F9BA8' : '#D3DCD3'} strokeWidth="1.8" strokeDasharray="9 9" fill="none" />
       {[[20, 96, 1], [48, 84, 1.2], [76, 104, 0.95], [34, 136, 1.15], [70, 146, 0.9]].map(([x, y, s]) => <Tree key={x} x={x} y={y} s={s} night={night} />)}
@@ -175,7 +174,17 @@ export const Town = memo(function Town({ road, night }: { road: string; night?: 
       <Tree x={338} y={286} night={night} />
       <Tree x={270} y={330} s={1.1} night={night} />
       <Tree x={86} y={320} s={0.9} night={night} />
-      {night && <Stars at={[[30, 24], [90, 40], [150, 20], [200, 52], [310, 30], [60, -40], [170, -30], [290, -50]]} />}
+      <rect x="132" y="446" width="100" height="92" rx="20" fill={night ? '#21434F' : '#CFE6C3'} />
+      {[[156, 486, 1.1], [184, 476, 0.9], [208, 496, 1.15], [172, 522, 0.95], [70, 372, 1], [96, 396, 0.85], [336, 392, 1], [24, 540, 1.1]].map(([x, y, s]) => <Tree key={x} x={x} y={y} s={s} night={night} />)}
+      <Building x={18} y={352} w={38} h={46} night={night} color="#E4ECF6" />
+      <Building x={136} y={352} w={52} h={42} night={night} color="#FBE9DA" />
+      <Building x={278} y={330} w={42} h={40} night={night} />
+      <Building x={20} y={452} w={60} h={40} night={night} color="#FBE9DA" />
+      <Building x={276} y={454} w={56} h={56} night={night} color="#E4ECF6" />
+      <Building x={136} y={592} w={60} h={44} night={night} />
+      <Building x={278} y={594} w={48} h={48} night={night} color="#FBE9DA" />
+      <Building x={24} y={604} w={54} h={44} night={night} />
+      {night && <Stars at={[[30, 24], [90, 40], [150, 20], [200, 52], [310, 30], [60, -40], [170, -30], [290, -50], [40, -120], [210, -110]]} />}
     </>
   );
 });
@@ -190,7 +199,7 @@ export function Moon({ opacity, ...at }: At & { opacity?: number }) {
   return <path transform={place(at)} opacity={opacity} d="M4-14A14 14 0 1 0 14 6 12 12 0 0 1 4-14z" fill="#FFE7A8" />;
 }
 
-export function Bus(at: At) {
+export const Bus = memo(function Bus(at: At) {
   return (
     <g transform={place(at)}>
       <ellipse cy="1" rx="42" ry="5" fill="url(#art-shadow)" />
@@ -209,4 +218,4 @@ export function Bus(at: At) {
       {[-21, 24].map((x) => <g key={x}><circle cx={x} cy="-4" r="7" fill="#17252B" /><circle cx={x} cy="-4" r="3" fill="#B9C7CC" /></g>)}
     </g>
   );
-}
+});

@@ -55,20 +55,25 @@ code filled in, as today.
 
 ### Home: says what the app does
 
-- The greeting and "What do you want to do?" become one heading: **Find your friends on the map**,
-  with "Hi Asha" (their name) above it. Small pictures replace the mascot and the plain icons.
-- **Track a friend** stays the big green button, with a picture of a friend on the way. **Start a
-  group ride** (riders on a road) and **Join with a code** (six letter boxes) sit side by side
-  below it.
-- **Wake me near my stop** and the saved-place chips move under their own label, **Travelling
+Simplified on request: the first version had a picture and a description on every action, which
+was too much to take in.
+
+- One heading: **Find your friends on the map**. No greeting.
+- **Track a friend** is the big button, with a picture of a friend on the way.
+- **Start a group ride** and **Join with a code** are plain rows below it, each an icon and a title.
+- **Wake me near my stop** and the saved-place chips sit under their own label, **Travelling
   alone?**, with a picture of a night bus and a stop.
 - When a wake-up alarm is on, its tile shows at the top of the actions, because it is running now.
-- The "No rides yet" box goes. Recent rides appear once there are some.
+- The "No rides yet" box goes. Recent rides appear once there are some: only
+  the latest, with **See all** to show the rest and the delete buttons.
 
 ### How it works (added on request)
 
-A **How it works** button beside the profile picture on Home opens the same moving scenes full
-screen, with a back arrow and **Got it**.
+A play button (labelled How it works for screen readers) beside the profile picture on Home opens the same moving scenes. The
+map fills the whole screen, with the words and **Got it** on a card at the bottom.
+
+Scenes change by swiping anywhere, tapping the dots, or by themselves. The people are Deepak
+(marked "you"), Deepu and Gopu. On the first screen the map grows to fill any spare height.
 
 ### Start a group ride
 
