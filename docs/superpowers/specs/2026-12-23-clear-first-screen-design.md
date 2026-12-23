@@ -65,6 +65,11 @@ code filled in, as today.
 - When a wake-up alarm is on, its tile shows at the top of the actions, because it is running now.
 - The "No rides yet" box goes. Recent rides appear once there are some.
 
+### How it works (added on request)
+
+A **How it works** button beside the profile picture on Home opens the same moving scenes full
+screen, with a back arrow and **Got it**.
+
 ### Start a group ride
 
 The travel-type question used to set the default ride type. This screen now remembers the last

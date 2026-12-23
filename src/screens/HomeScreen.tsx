@@ -97,6 +97,7 @@ export function HomeScreen() {
     <div className="screen">
       <header className="home-head">
         <Brand />
+        <button className="home-how" onClick={() => navigate('/how')} aria-label="How it works"><Icon name="play" size={20} weight="fill" /> <span>How it works</span></button>
         <button className="home-me" onClick={() => { setEditName(user.display_name); setProfileOpen(true); }} aria-label="Your profile">
           <Avatar name={user.display_name} color={user.avatar_color} size={40} />
         </button>
@@ -226,6 +227,10 @@ export function HomeScreen() {
 
       <style>{`
         .home-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+        .home-how { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: 0 10px 0 auto; padding: 0 14px 0 10px; border-radius: 99px;
+          background: var(--gt-em-soft); color: var(--gt-em-d); font-weight: 700; font-size: 13px; white-space: nowrap; }
+        .home-how:active { transform: scale(.95); }
+        @media (max-width: 345px) { .home-how { padding: 0 10px; } .home-how span { display: none; } }
         .home-me { border-radius: 50%; transition: transform .1s; }
         .home-me:active { transform: scale(.92); }
         .home-hero { margin: 14px 0 16px; }

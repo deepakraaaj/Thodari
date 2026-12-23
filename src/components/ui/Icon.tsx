@@ -4,7 +4,7 @@ import {
   Car, Check, CheckCircle, ClockCounterClockwise, Compass, Copy, Crosshair, Eye,
   FlagCheckered, FlowerLotus, GasPump, GearSix, Hand, Info, Key, Lightning,
   Lock, MagnifyingGlass, MapPin, MapTrifold, Microphone, Motorcycle, Mountains,
-  NavigationArrow, Package, Path, Plus, QrCode, ShareNetwork, ShieldCheck, SignOut,
+  NavigationArrow, Package, Path, PlayCircle, Plus, QrCode, ShareNetwork, ShieldCheck, SignOut,
   SpeakerHigh, SpeakerSlash, Timer, Trash, User, Users, UsersThree, Vibrate, Warning,
   WarningCircle, X,
 } from '@phosphor-icons/react';
@@ -23,6 +23,7 @@ const ICONS = {
   'alert-circle': WarningCircle,
   warning: Warning,
   info: Info,
+  play: PlayCircle,
   plus: Plus,
   x: X,
   trash: Trash,

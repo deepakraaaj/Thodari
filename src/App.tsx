@@ -11,6 +11,7 @@ import { TrackFriendScreen } from './screens/TrackFriendScreen';
 import { ActiveRideScreen } from './screens/ActiveRideScreen';
 import { PostRideScreen } from './screens/PostRideScreen';
 import { DestinationScreen } from './screens/DestinationScreen';
+import { HowItWorksScreen } from './screens/HowItWorksScreen';
 import { TripScreen } from './screens/TripScreen';
 import { Loading } from './components/Loading';
 import { MetSheet } from './components/trip/MetSheet';
@@ -67,6 +68,7 @@ export function App() {
     <div className="page-in" key={location.pathname}>
       {loading ? <Loading onDone={() => setLoading(false)} /> : <Routes location={location}>
         <Route path="/welcome" element={<WelcomeScreen />} />
+        <Route path="/how" element={<HowItWorksScreen />} />
         <Route path="/" element={<NeedsUser><HomeScreen /></NeedsUser>} />
         <Route path="/join" element={<NeedsUser><JoinRoomScreen /></NeedsUser>} />
         <Route path="/create" element={<NeedsUser><CreateRoomScreen /></NeedsUser>} />
