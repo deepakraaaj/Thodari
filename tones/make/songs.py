@@ -139,7 +139,7 @@ def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1.):
             if k < steps:
                 for j, n in enumerate(ch[1:]): m.add(T(k) + j * .006, string(hz(n), .22, .5, .985), .2, (-.6, .6, 0)[j], .2)
         for k, l, g in ((0, 3, 0), (3, 3, 0), (6, 2, 0), (8, 3, 0), (11, 3, 0), (14, 2, 5)):
-            if k < steps and full: m.add(T(k), sub(hz(root + (12 if k in (6, 14) else 0)), l * step, g), .26 * full, 0, 0)
+            if k < steps and full: m.add(T(k), sub(hz(root + (12 if k in (6, 14) else 0)), l * step, g), .42 * full, 0, 0)
         for k in range(steps):
             if k % 4 == 0: m.add(T(k), kick(), .6 * pulse, 0, 0)
             if k in (3, 6, 11, 14): m.add(T(k), parai(1.), .62 * pulse, .12, .14)
@@ -156,7 +156,7 @@ def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1.):
             if full: m.add(T(k + 1), string(hz(n + 12), .4, .4, .994, .6), .16, .45, .35)
         for j, n in enumerate(ch[1:]): m.add(at, strings(hz(n), steps * step + .2), .15 + .04 * full, (-.7, .7, .1)[j], .45)
         for k, l in ((0, 6), (7, 3), (10, 5)):
-            if k < steps and full: m.add(T(k), sub(hz(root + 12), l * step), .27 * full, 0, 0)
+            if k < steps and full: m.add(T(k), sub(hz(root + 12), l * step, 3), .42 * full, 0, 0)
         for k in range(steps):
             if k in (0, 7, 10): m.add(T(k), kick(), .8 * pulse, 0, 0); m.add(T(k), thavil(.7), .45 * pulse, 0, .05)
             if k in (4, 12): m.add(T(k), clap(), .8 * pulse, 0, .35); m.add(T(k), snap(), .5 * pulse, .1, .3)
@@ -166,10 +166,14 @@ def bar_of(m, name, bar, at, step, full=1., steps=16, tune=None, pulse=1.):
             m.add(T(8 if bar == 1 else 12), vox(hz(ch[2] + 12 if ch[2] < 0 else ch[2]), 3 * step, 'o'), .26 * full, .3, .6)
 
 def master(m, loud, room, bright=18000):
-    # Phones can't play the deepest bass, it would only eat volume; a little air on top
-    for bus in ('dry', 'wet'):
-        x = highpass(getattr(m, bus), 95)
-        setattr(m, bus, x + .5 * highpass(x, 4500))
+    """Heavy low end that works everywhere: real sub for earphones and car speakers, plus its
+    overtones (150-600 Hz), which are what a phone speaker can play and the ear hears as bass."""
+    dry = highpass(m.dry, 38)
+    low = lowpass(dry.mean(1), 130, 3)               # bass stays in the middle
+    growl = lowpass(highpass(np.tanh(3.5 * low / (np.abs(low).max() + 1e-9)), 150), 600)
+    m.dry = dry + (.8 * low + .55 * np.abs(low).max() * growl)[:, None] + .5 * highpass(dry, 4500)
+    wet = highpass(m.wet, 150)                       # no echo on the bass, or it turns to mud
+    m.wet = wet + .5 * highpass(wet, 4500)
     return m.render(loud, room, bright)
 
 def loop(name, loud, bpm=None, lift=False):
@@ -186,12 +190,15 @@ def loop(name, loud, bpm=None, lift=False):
 def friend_coming(name):
     step = 60 / SONGS[name]['bpm'] / 4; m = Mix(2.3)
     bar_of(m, name, 0, .01, step, .0, 8 if name == 'kuthu' else 9, pulse=.8)
+    root = SONGS[name]['roots'][0] + 12
+    for k, l in ((0, 3), (3, 5)): m.add(.01 + k * step, sub(hz(root), l * step, 5), .2, 0, 0)
     return master(m, -14.5, 1.)
 
 def friend_closer(name):
     step = 60 / SONGS[name]['bpm'] / 4; m = Mix(3.6)
     bar_of(m, name, 0, .01, step, .7); n = SONGS[name]['tune'][0][-1][1]
     bar_of(m, name, 0, .01 + 16 * step, step, 0, 1, ((0, n if name == 'kuthu' else 15, 4),), 1.)
+    m.add(.01 + 16 * step, sub(hz(SONGS[name]['roots'][0] + 12), .9, 7), .42, 0, 0)
     return master(m, -13, 1.)
 
 def voice_message(name):
@@ -214,7 +221,7 @@ def met(name):
     m.add(at, lead(), .6, 0, .5); m.add(at, string(hz(19), 1.6, .7), .8, -.2, .5)
     for j, n in enumerate((-9, -2, 3, 7, 10, 14)): m.add(at + j * .022, string(hz(n), 2., .5, .997), .42, (-.6, .6, -.3, .3, 0, .1)[j], .5)
     for j, n in enumerate((3, 7, 10)): m.add(at, strings(hz(n), 1.8), .14, (-.7, .7, 0)[j], .6); m.add(at, vox(hz(n), .5, 'a'), .16, (.5, -.5, 0)[j], .6)
-    m.add(at, kick(), .7, 0, 0); m.add(at, clap(), .5, 0, .4); m.add(at, sub(hz(-33), .9), .25, 0, 0)
+    m.add(at, kick(), .7, 0, 0); m.add(at, clap(), .5, 0, .4); m.add(at, sub(hz(-33), 1.2, 7), .42, 0, 0)
     return master(m, -14.5, 1.4)
 
 if __name__ == '__main__':
@@ -223,4 +230,4 @@ if __name__ == '__main__':
         for fn in (friend_coming, friend_closer, voice_message, met):
             sf.write(out / f'{fn.__name__}.wav', fn(name), RATE, subtype='PCM_16')
         sf.write(out / 'kelambu.wav', loop(name, -10), RATE, subtype='PCM_16')
-        sf.write(out / 'wake_up.wav', loop(name, -8.5, 116 if name == 'kuthu' else 104, True), RATE, subtype='PCM_16')
+        sf.write(out / 'wake_up.wav', loop(name, -6, 116 if name == 'kuthu' else 104, True), RATE, subtype='PCM_16')

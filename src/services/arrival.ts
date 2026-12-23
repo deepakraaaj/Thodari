@@ -32,7 +32,7 @@ export function checkArrival(pos: RawPosition): void {
 
 export function startAlarm(title: string, body: string, action?: string, tone: 'wake' | 'kelambu' = 'wake'): void {
   if (Capacitor.isNativePlatform()) {
-    RidePermissions.startAlarm({ title, body, action, tone }).catch(() => {});
+    RidePermissions.startAlarm({ title, body, action, tone, style: useAppStore.getState().toneStyle }).catch(() => {});
   } else {
     navigator.vibrate?.([800, 600, 800, 600, 800]);
   }

@@ -76,7 +76,7 @@ export const sound = {
     }
     const level = tone === 'chime1' ? 1 : 2;
     if (Capacitor.isNativePlatform()) {
-      RidePermissions.friendChime({ level, title: 'Thodari', body, id: notifyId(friendId) }).catch(() => {});
+      RidePermissions.friendChime({ level, title: 'Thodari', body, id: notifyId(friendId), style: useAppStore.getState().toneStyle }).catch(() => {});
     } else {
       navigator.vibrate?.(level === 1 ? [200] : [200, 150, 200]);
     }

@@ -6,6 +6,7 @@ import { getContextDefaults } from '../utils/contextDefaults';
 import { Icon } from '../components/ui/Icon';
 import { rideKind } from '../utils/meetup';
 import { Avatar, Brand, Mascot, Sheet } from '../components/ui/kit';
+import { TonePicker } from '../components/ui/TonePicker';
 import type { RoomListItem } from '../types';
 
 function ago(iso: string): string {
@@ -223,6 +224,7 @@ export function HomeScreen() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
             <Avatar name={editName || '?'} color={user.avatar_color} size={76} />
             <input className="gt-input" style={{ textAlign: 'center' }} value={editName} onChange={(e) => setEditName(e.target.value.slice(0, 24))} aria-label="Your name" />
+            <TonePicker />
             <button className="gt-btn gt-btn--primary" onClick={saveName} disabled={editName.trim().length < 2}>Save</button>
             <button className="gt-btn gt-btn--ghost" onClick={() => { setProfileOpen(false); setUser(null); }}>
               <Icon name="log-out" size={18} /> Start over on this phone

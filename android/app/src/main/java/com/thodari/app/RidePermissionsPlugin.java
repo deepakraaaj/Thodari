@@ -36,6 +36,8 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.LocationSettingsRequest;
 import com.google.android.gms.location.Priority;
 
+import java.util.Arrays;
+
 /**
  * One-tap system prompts so riders never have to dig through Settings:
  *  - notification permission (Android 13+), so the "sharing location" notice shows
@@ -56,6 +58,8 @@ public class RidePermissionsPlugin extends Plugin {
     private static final String ALERT_CHANNEL = "ride_alerts";
     private static final int ALERT_ID = 7302; // default slot: "back together" replaces "separated"
     private static final long[] ALERT_VIBRATION = { 0, 400, 200, 400 };
+    /** Tone sets in res/raw, named <set>_<tone>; the first is the default. */
+    private static final String[] STYLES = { "game", "kuthu", "night" };
     private static final String FRIEND_CHANNEL = "friend_alerts";
     private MediaPlayer chime; // kept, or it could be cleaned up mid-chime
     private PluginCall pendingLocationCall;
@@ -64,19 +68,24 @@ public class RidePermissionsPlugin extends Plugin {
     @PluginMethod
     public void notifyAlert(PluginCall call) {
         Context ctx = getContext();
-        String tone = call.getString("tone", "");
+        String tone = call.getString("tone", ""), style = style(call);
         // Android fixes a channel's sound when it's created, so each sound has its own channel
         String channelId = ALERT_CHANNEL, name = "Group alerts", about = "When someone separates from or rejoins the group";
         Uri sound = Settings.System.DEFAULT_NOTIFICATION_URI;
         if (tone.equals("voice")) {
-            channelId = "voice_messages"; name = "Voice messages"; about = "When a friend talks while the app is closed";
-            sound = toneUri(ctx, "voice_message");
+            channelId = "voice_messages_" + style; name = "Voice messages"; about = "When a friend talks while the app is closed";
+            sound = toneUri(ctx, style + "_voice_message");
         } else if (tone.equals("met")) {
-            channelId = "met"; name = "You've met"; about = "When you meet the friend you're tracking";
-            sound = toneUri(ctx, "met");
+            channelId = "met_" + style; name = "You've met"; about = "When you meet the friend you're tracking";
+            sound = toneUri(ctx, style + "_met");
         }
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(channelId) == null) {
+            if (!tone.isEmpty()) { // drop the other styles' channel, so the phone's settings list it once
+                String kind = tone.equals("voice") ? "voice_messages" : "met";
+                nm.deleteNotificationChannel(kind); // 0.1.5
+                for (String s : STYLES) if (!s.equals(style)) nm.deleteNotificationChannel(kind + "_" + s);
+            }
             NotificationChannel channel = new NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH);
             channel.setDescription(about);
             channel.setSound(sound, new AudioAttributes.Builder()
@@ -121,7 +130,33 @@ public class RidePermissionsPlugin extends Plugin {
     @PluginMethod
     public void startAlarm(PluginCall call) {
         ArrivalAlarm.start(getContext(), call.getString("title", "Wake up"), call.getString("body", ""),
-            call.getString("action", "I'm awake"), "kelambu".equals(call.getString("tone")) ? R.raw.kelambu : R.raw.wake_up);
+            call.getString("action", "I'm awake"), toneRes(style(call), "kelambu".equals(call.getString("tone")) ? "kelambu" : "wake_up"));
+        call.resolve();
+    }
+
+    /** The chosen tone set; an unknown name falls back to the default. */
+    private static String style(PluginCall call) {
+        String style = call.getString("style", STYLES[0]);
+        return Arrays.asList(STYLES).contains(style) ? style : STYLES[0];
+    }
+
+    private int toneRes(String style, String name) {
+        return getContext().getResources().getIdentifier(style + "_" + name, "raw", getContext().getPackageName());
+    }
+
+    /** Plays one tone at alarm volume, replacing any still playing. */
+    private void playOnce(int tone) {
+        if (chime != null) chime.release();
+        chime = MediaPlayer.create(getContext(), tone, new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(), AudioManager.AUDIO_SESSION_ID_GENERATE);
+        if (chime != null) chime.start(); // null: sound unavailable, a notification still vibrates
+    }
+
+    @PluginMethod
+    public void previewTone(PluginCall call) {
+        playOnce(toneRes(style(call), "friend_closer"));
         call.resolve();
     }
 
@@ -138,16 +173,7 @@ public class RidePermissionsPlugin extends Plugin {
     public void friendChime(PluginCall call) {
         Context ctx = getContext();
         boolean twice = call.getInt("level", 1) == 2;
-        MediaPlayer player = MediaPlayer.create(ctx, twice ? R.raw.friend_closer : R.raw.friend_coming,
-            new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build(), AudioManager.AUDIO_SESSION_ID_GENERATE);
-        if (player != null) { // null: sound unavailable, the notification still vibrates
-            chime = player;
-            player.setOnCompletionListener(MediaPlayer::release);
-            player.start();
-        }
+        playOnce(toneRes(style(call), twice ? "friend_closer" : "friend_coming"));
 
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(FRIEND_CHANNEL) == null) {

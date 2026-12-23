@@ -85,6 +85,9 @@ export interface FriendDraft {
   rows: { km: string; at?: MeetPoint }[];
 }
 
+/** Which set of Thodari's own tones plays (tones/README.md). */
+export type ToneStyle = 'game' | 'kuthu' | 'night';
+
 interface AppState {
   // Auth
   user: AppUser | null;
@@ -126,6 +129,7 @@ interface AppState {
   // UI flags
   isAlertsMuted: boolean;
   alertPreference: AlertPreference;
+  toneStyle: ToneStyle;
   // The activity picked at onboarding; preselected when creating a ride
   defaultContext: GroupContext;
   lastRide: RideSummary | null;
@@ -206,6 +210,7 @@ export const useAppStore = create<AppState>()(
       messages:           [],
       isAlertsMuted:      false,
       alertPreference:    'haptic',
+      toneStyle:          'game',
       defaultContext:     'biker',
       lastRide:           null,
       rideStats:          null,
@@ -284,6 +289,7 @@ export const useAppStore = create<AppState>()(
         user: state.user,
         roomList: state.roomList,
         alertPreference: state.alertPreference,
+        toneStyle: state.toneStyle,
         defaultContext: state.defaultContext,
         lastRide: state.lastRide,
         // Survive the OS killing the app mid-ride: reopening goes straight back in

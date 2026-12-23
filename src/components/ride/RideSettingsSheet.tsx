@@ -5,6 +5,7 @@ import { useAppStore } from '../../stores/appStore';
 import { triggerHaptic } from '../../services/hapticFeedback';
 import { Icon, type IconName } from '../ui/Icon';
 import { Sheet } from '../ui/kit';
+import { TonePicker } from '../ui/TonePicker';
 import type { AlertPreference } from '../../types';
 
 const MODES: { mode: AlertPreference; label: string; desc: string; icon: IconName }[] = [
@@ -65,6 +66,9 @@ export function RideSettingsSheet({ onClose, onPause, onResume, onEnd, onFriends
         ))}
       </div>
       <p className="gt-sub" style={{ fontSize: 13, margin: '10px 2px 22px' }}>With your phone locked you always get a notification.</p>
+
+      <TonePicker />
+      <div style={{ height: 22 }} />
 
       <button className="gt-tile" onClick={() => { isPaused ? onResume() : onPause(); onClose(); }}>
         <span className="gt-tile-icon"><Icon name={isPaused ? 'broadcast' : 'timer'} size={24} weight="duotone" /></span>

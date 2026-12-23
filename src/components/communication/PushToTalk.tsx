@@ -36,7 +36,7 @@ export function PushToTalk() {
             id: VOICE_NOTIFICATION_ID,
             title: `${names} sent a voice message`,
             body: 'Open Thodari to listen',
-            tone: 'voice',
+            tone: 'voice', style: useAppStore.getState().toneStyle,
           }).catch(() => {});
         }
         return;

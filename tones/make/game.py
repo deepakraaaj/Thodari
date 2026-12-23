@@ -11,7 +11,7 @@ import numpy as np
 import soundfile as sf
 
 from soft import RATE, Mix, highpass, kick, lowpass, rng, secs
-from songs import clap, hz, master, strings
+from songs import clap, hz, master, strings, sub
 
 
 def chip(f, d, duty=.25, v=1., bend=0., vib=.0):
@@ -67,6 +67,7 @@ def friend_coming():
     run(m, (3, 10, 8, 15), .01, .068)
     finish(m, 17, .29, .5, (5, 10))
     m.add(.29, kick(), .7, 0, 0)
+    m.add(.29, sub(hz(-28), .8, 7), .6, 0, 0)
     m.add(.29, noise(.05), .6, .2, .3)
     return master(m, -14.5, .9)
 
@@ -81,6 +82,9 @@ def friend_closer():
     m.add(.45, riser(.46), .22, 0, .3)
     finish(m, 22, .92, .75, (10, 14, 17))
     m.add(.92, kick(), .9, 0, 0)
+    for k, n in enumerate((-33, -31, -28)):
+        m.add(.01 + k * .3, sub(hz(n), .28, 3), .5, 0, 0)
+    m.add(.92, sub(hz(-23), 1.1, 12), .7, 0, 0)
     m.add(.92, clap(), .6, 0, .4)
     return master(m, -13, 1.)
 
@@ -109,6 +113,7 @@ def met():
     at = .01 + 16 * u
     finish(m, 27, at, 1.1, (15, 19, 22), .7)
     m.add(at, tri(hz(-21), 1.2), .5, 0, 0)
+    m.add(at, sub(hz(-33), 1.5, 12), .75, 0, 0)
     m.add(at, kick(), 1., 0, 0)
     m.add(at, clap(), .7, 0, .5)
     for k in range(10):
@@ -143,6 +148,8 @@ def stage(bpm, loud, alert):
             if s % 8 == 4:
                 m.add(at, clap(), .6, 0, .2)
             m.add(at, noise(.03 if s % 4 == 2 else .012, 6500), .6, .3, .05)
+        for s, l, g in ((0, 3, 5), (3, 3, 0), (6, 2, 0), (8, 3, 0), (11, 3, 0), (14, 2, 5)):
+            m.add((b + s) * step, sub(hz(ch[0] - 24 - (12 if ch[0] > -5 else 0)), l * step, g), .55, 0, 0)
         if bar == 3:
             for s in range(12, 16):
                 m.add((b + s) * step, noise(.03, 1800), .35 + .12 * (s - 12), 0, .15)
@@ -156,7 +163,7 @@ def stage(bpm, loud, alert):
 
 
 TONES = {'friend_coming': friend_coming, 'friend_closer': friend_closer, 'voice_message': voice_message, 'met': met,
-         'kelambu': lambda: stage(144, -9.7, False), 'wake_up': lambda: stage(156, -8, True)}
+         'kelambu': lambda: stage(144, -9.7, False), 'wake_up': lambda: stage(156, -5.6, True)}
 
 if __name__ == '__main__':
     out = Path(sys.argv[1]) / 'game'
