@@ -107,7 +107,7 @@ export function Brand() {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <LogoMark size={28} />
-      <span className="gt-wordmark">thodari</span>
+      <span className="gt-wordmark" role="img" aria-label="thodari">thodar<span className="gt-wordmark-i">ı</span></span>
     </div>
   );
 }

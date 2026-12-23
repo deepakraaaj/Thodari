@@ -76,9 +76,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(15, 165, 110
 .gt-center { text-align: center; }
 .gt-error { color: var(--gt-warn-d); font-weight: 600; font-size: 14px; }
 
-/* The wordmark ends in "i": a green copy of it, cut to just the dot, sits exactly on top */
-.gt-wordmark { position: relative; font-weight: 700; font-size: 21px; line-height: 1.4; letter-spacing: -0.02em; }
-.gt-wordmark::after { content: 'i'; position: absolute; right: 0; top: 0; color: var(--gt-em); clip-path: inset(0 0 63% 0); }
+/* The wordmark's last letter is a dotless "ı" with a big green circle for its dot */
+.gt-wordmark { font-weight: 700; font-size: 21px; line-height: 1.4; letter-spacing: -0.02em; }
+.gt-wordmark-i { position: relative; display: inline-block; }
+.gt-wordmark-i::after { content: ''; position: absolute; left: 50%; top: 3px; width: 6px; height: 6px; transform: translateX(-3px);
+  border-radius: 50%; background: var(--gt-em); }
 
 /* ── Buttons: chunky, they sink when pressed ─────────── */
 
