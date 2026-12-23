@@ -8,9 +8,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -39,26 +38,22 @@ public final class ArrivalAlarm {
 
     static boolean isRinging() { return ringing; }
 
-    /** action = the stop button's label ("I'm awake" for the wake-up alarm, "Leaving now" for a friend). */
-    static synchronized void start(Context ctx, String title, String body, String action) {
+    /**
+     * action = the stop button's label ("I'm awake" for the wake-up alarm, "Leaving now" for a friend);
+     * tone = the R.raw sound to loop.
+     */
+    static synchronized void start(Context ctx, String title, String body, String action, int tone) {
         Context app = ctx.getApplicationContext();
         stopSound();
         ringing = true;
 
-        Uri tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        if (tone == null) tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-        try {
-            player = new MediaPlayer();
-            player.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build());
-            player.setDataSource(app, tone);
+        player = MediaPlayer.create(app, tone, new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(), AudioManager.AUDIO_SESSION_ID_GENERATE);
+        if (player != null) { // null: sound unavailable, vibration and the notification still wake them
             player.setLooping(true);
-            player.prepare();
             player.start();
-        } catch (Exception e) {
-            player = null; // no tone available: vibration and the notification still wake them
         }
 
         vibrator = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);

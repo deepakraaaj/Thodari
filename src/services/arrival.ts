@@ -30,9 +30,9 @@ export function checkArrival(pos: RawPosition): void {
   startAlarm('Wake up, you\u2019re almost there', `${formatDistance(left)} to ${where}`);
 }
 
-export function startAlarm(title: string, body: string, action?: string): void {
+export function startAlarm(title: string, body: string, action?: string, tone: 'wake' | 'kelambu' = 'wake'): void {
   if (Capacitor.isNativePlatform()) {
-    RidePermissions.startAlarm({ title, body, action }).catch(() => {});
+    RidePermissions.startAlarm({ title, body, action, tone }).catch(() => {});
   } else {
     navigator.vibrate?.([800, 600, 800, 600, 800]);
   }

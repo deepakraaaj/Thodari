@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { onVoices, sendVoice } from '../../services/locationBroadcast';
 import { MAX_CLIP_SECONDS, enqueue, onPlayingChange, startRecording, stopRecording } from '../../services/pushToTalk';
+import { holdVoices, takeHeldVoices } from '../../services/heldVoices';
 import { RidePermissions } from '../../services/ridePermissions';
 import { triggerHaptic } from '../../services/hapticFeedback';
 import { useAppStore } from '../../stores/appStore';
@@ -20,21 +21,22 @@ export function PushToTalk() {
   const [error, setError] = useState('');
   const [talking, setTalking] = useState<IncomingVoice | null>(null);
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
-  const held = useRef<IncomingVoice[]>([]); // arrived while locked: play when the app is opened
   const pressed = useRef(false);              // finger still down (mic start is async)
 
   // Incoming clips
   useEffect(() => {
+    if (!roomId) return;
     onPlayingChange(setTalking);
     const unsubscribe = onVoices((clips) => {
       if (document.visibilityState === 'hidden') {
-        held.current.push(...clips);
+        holdVoices(roomId, clips);
         if (Capacitor.getPlatform() === 'android') {
           const names = [...new Set(clips.map((c) => c.name))].join(', ');
           RidePermissions.notifyAlert({
             id: VOICE_NOTIFICATION_ID,
             title: `${names} sent a voice message`,
             body: 'Open Thodari to listen',
+            tone: 'voice',
           }).catch(() => {});
         }
         return;
@@ -42,16 +44,15 @@ export function PushToTalk() {
       enqueue(clips);
     });
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && held.current.length) {
-        enqueue(held.current.splice(0));
-      }
+      if (document.visibilityState === 'visible') enqueue(takeHeldVoices(roomId));
     };
+    onVisible();
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       unsubscribe();
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []);
+  }, [roomId]);
 
   const finish = async () => {
     if (tick.current) clearInterval(tick.current);

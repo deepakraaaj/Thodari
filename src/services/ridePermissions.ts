@@ -8,10 +8,10 @@ export const RidePermissions = registerPlugin<{
   ensureLocationOn(): Promise<{ granted: boolean }>;
   ensureNotifications(): Promise<{ granted: boolean }>;
   ensureBatteryExemption(): Promise<{ granted: boolean }>;
-  notifyAlert(options: { title: string; body: string; id?: number }): Promise<void>;
+  notifyAlert(options: { title: string; body: string; id?: number; tone?: 'voice' | 'met' }): Promise<void>;
   /** Wake-up alarm: alarm tone + vibration + full-screen notice until stopped. */
-  startAlarm(options: { title: string; body: string; action?: string }): Promise<void>;
-  /** Friend alert: short chime at alarm volume (1 = single, 2 = double) + notification. */
+  startAlarm(options: { title: string; body: string; action?: string; tone?: 'wake' | 'kelambu' }): Promise<void>;
+  /** Friend alert: short chime at alarm volume (1 = one call, 2 = call and answer) + notification. */
   friendChime(options: { level: 1 | 2; title: string; body: string; id: number }): Promise<void>;
   stopAlarm(): Promise<void>;
   isAlarmRinging(): Promise<{ ringing: boolean }>;

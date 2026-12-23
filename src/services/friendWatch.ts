@@ -71,7 +71,7 @@ const notifyId = (friendId: string) =>
 export const sound = {
   play(tone: FriendTone, body: string, friendId: string): void {
     if (tone === 'alarm') {
-      startAlarm('Kelambu!', body, 'Leaving now');
+      startAlarm('Kelambu!', body, 'Leaving now', 'kelambu');
       return;
     }
     const level = tone === 'chime1' ? 1 : 2;

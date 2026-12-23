@@ -90,6 +90,6 @@ export function endRide(): Promise<void> {
 
 function notify(title: string, body: string): void {
   if (document.visibilityState === 'hidden' && Capacitor.getPlatform() === 'android') {
-    RidePermissions.notifyAlert({ id: MET_NOTIFICATION_ID, title, body }).catch(() => {});
+    RidePermissions.notifyAlert({ id: MET_NOTIFICATION_ID, title, body, tone: 'met' }).catch(() => {});
   }
 }

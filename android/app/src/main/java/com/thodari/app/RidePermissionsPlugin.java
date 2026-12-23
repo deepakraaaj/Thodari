@@ -8,12 +8,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.location.LocationManager;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
-import android.media.ToneGenerator;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 
@@ -58,16 +57,32 @@ public class RidePermissionsPlugin extends Plugin {
     private static final int ALERT_ID = 7302; // default slot: "back together" replaces "separated"
     private static final long[] ALERT_VIBRATION = { 0, 400, 200, 400 };
     private static final String FRIEND_CHANNEL = "friend_alerts";
+    private MediaPlayer chime; // kept, or it could be cleaned up mid-chime
     private PluginCall pendingLocationCall;
 
+    /** `tone`: "voice" or "met" for those sounds; left out, a group alert with the phone's own sound. */
     @PluginMethod
     public void notifyAlert(PluginCall call) {
         Context ctx = getContext();
+        String tone = call.getString("tone", "");
+        // Android fixes a channel's sound when it's created, so each sound has its own channel
+        String channelId = ALERT_CHANNEL, name = "Group alerts", about = "When someone separates from or rejoins the group";
+        Uri sound = Settings.System.DEFAULT_NOTIFICATION_URI;
+        if (tone.equals("voice")) {
+            channelId = "voice_messages"; name = "Voice messages"; about = "When a friend talks while the app is closed";
+            sound = toneUri(ctx, "voice_message");
+        } else if (tone.equals("met")) {
+            channelId = "met"; name = "You've met"; about = "When you meet the friend you're tracking";
+            sound = toneUri(ctx, "met");
+        }
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(ALERT_CHANNEL) == null) {
-            NotificationChannel channel = new NotificationChannel(
-                ALERT_CHANNEL, "Group alerts", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("When someone separates from or rejoins the group");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(channelId) == null) {
+            NotificationChannel channel = new NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription(about);
+            channel.setSound(sound, new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
             channel.enableVibration(true);
             channel.setVibrationPattern(ALERT_VIBRATION);
             nm.createNotificationChannel(channel);
@@ -77,14 +92,14 @@ public class RidePermissionsPlugin extends Plugin {
         PendingIntent open = launch == null ? null : PendingIntent.getActivity(
             ctx, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, ALERT_CHANNEL)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(ctx.getApplicationInfo().icon)
             .setContentTitle(call.getString("title", "Thodari"))
             .setContentText(call.getString("body", ""))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVibrate(ALERT_VIBRATION)
-            .setDefaults(NotificationCompat.DEFAULT_SOUND)
+            .setSound(sound)
             .setAutoCancel(true)
             .setContentIntent(open);
         try {
@@ -106,12 +121,16 @@ public class RidePermissionsPlugin extends Plugin {
     @PluginMethod
     public void startAlarm(PluginCall call) {
         ArrivalAlarm.start(getContext(), call.getString("title", "Wake up"), call.getString("body", ""),
-            call.getString("action", "I'm awake"));
+            call.getString("action", "I'm awake"), "kelambu".equals(call.getString("tone")) ? R.raw.kelambu : R.raw.wake_up);
         call.resolve();
     }
 
+    private static Uri toneUri(Context ctx, String name) {
+        return Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/" + name);
+    }
+
     /**
-     * Friend approach alert: a short chime at alarm volume (1 = single beep, 2 = double beep,
+     * Friend approach alert: a short chime at alarm volume (1 = one call, 2 = call and answer,
      * so the two are told apart without looking) plus a notification on a silent channel,
      * so the notification's own sound doesn't cover the chime.
      */
@@ -119,12 +138,15 @@ public class RidePermissionsPlugin extends Plugin {
     public void friendChime(PluginCall call) {
         Context ctx = getContext();
         boolean twice = call.getInt("level", 1) == 2;
-        try {
-            ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
-            tg.startTone(twice ? ToneGenerator.TONE_PROP_BEEP2 : ToneGenerator.TONE_PROP_BEEP, twice ? 700 : 400);
-            new Handler(Looper.getMainLooper()).postDelayed(tg::release, 1500);
-        } catch (RuntimeException e) {
-            // tone unavailable: the notification still vibrates
+        MediaPlayer player = MediaPlayer.create(ctx, twice ? R.raw.friend_closer : R.raw.friend_coming,
+            new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(), AudioManager.AUDIO_SESSION_ID_GENERATE);
+        if (player != null) { // null: sound unavailable, the notification still vibrates
+            chime = player;
+            player.setOnCompletionListener(MediaPlayer::release);
+            player.start();
         }
 
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
