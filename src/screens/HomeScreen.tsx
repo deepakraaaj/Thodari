@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore, type SavedPlace } from '../stores/appStore';
 import { getRoom } from '../services/relayClient';
+import { locationIsOff } from '../services/locationGate';
 import { getContextDefaults } from '../utils/contextDefaults';
+import { AppVersion, UpdateCard, WhatsNew } from '../components/UpdateCard';
 import { Icon } from '../components/ui/Icon';
 import { rideKind } from '../utils/meetup';
 import { Avatar, Brand, Sheet } from '../components/ui/kit';
@@ -30,6 +32,7 @@ export function HomeScreen() {
   const savedPlaces = useAppStore((s) => s.savedPlaces);
   const setDestination = useAppStore((s) => s.setDestination);
   const destination = useAppStore((s) => s.destination);
+  const locationOff = useAppStore((s) => locationIsOff(s.locationState));
 
   const [opening, setOpening] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -66,11 +69,9 @@ export function HomeScreen() {
         setToast(`"${item.name}" has ended. Start a new ride.`);
         return;
       }
-      useAppStore.setState({
-        activeRoom: {
-          id: room.code, code: room.code, name: room.name, context: room.context,
-          organizer_id: room.organizerId, settings: getContextDefaults(room.context), myRole: item.myRole,
-        },
+      useAppStore.getState().setActiveRoom({
+        id: room.code, code: room.code, name: room.name, context: room.context,
+        organizer_id: room.organizerId, settings: getContextDefaults(room.context), myRole: item.myRole,
       });
       navigate('/active-ride');
     } catch {
@@ -105,13 +106,14 @@ export function HomeScreen() {
       <ArtDefs />
       <h1 className="gt-h1 home-title">Find your friends on the map</h1>
 
+      {(!destination || destination.rang) && <UpdateCard />}
       <div className="home-actions">
         {destination && (
           <button className="gt-tile" onClick={() => navigate('/trip')}>
             <span className="gt-tile-icon" style={{ background: 'var(--gt-sun-soft)', color: 'var(--gt-sun-d)' }}><Icon name="alarm" size={24} weight="fill" /></span>
             <span style={{ flex: 1 }}>
-              <span className="gt-tile-title" style={{ display: 'block' }}>Wake-up alarm on</span>
-              <span className="gt-tile-desc" style={{ display: 'block' }}>{destination.name ?? 'Your pinned stop'}. Tap to see it.</span>
+              <span className="gt-tile-title" style={{ display: 'block' }}>{locationOff ? "Wake-up alarm can't ring" : 'Wake-up alarm on'}</span>
+              <span className="gt-tile-desc" style={{ display: 'block' }}>{locationOff ? 'Location is off. Tap to turn it on.' : `${destination.name ?? 'Your pinned stop'}. Tap to see it.`}</span>
             </span>
             <Icon name="chevron-right" size={18} color="#B9C3BE" />
           </button>
@@ -119,8 +121,8 @@ export function HomeScreen() {
         <button className="home-card home-card--main" onClick={() => navigate('/track')}>
           <TrackPicture />
           <span className="home-card-text">
-            <span className="gt-tile-title">Track a friend</span>
-            <span className="gt-tile-desc">Your phone rings when they're close</span>
+            <span className="gt-tile-title">Meet a friend</span>
+            <span className="gt-tile-desc">See each other on one map until you meet</span>
           </span>
         </button>
         <button className="gt-tile" onClick={() => navigate('/create')}>
@@ -182,6 +184,7 @@ export function HomeScreen() {
         </section>
       )}
 
+      <WhatsNew />
       {toast && <div className="home-toast gt-pop" role="status">{toast}</div>}
 
       {deleting && (
@@ -210,6 +213,7 @@ export function HomeScreen() {
             <button className="gt-btn gt-btn--ghost" onClick={() => { setProfileOpen(false); setUser(null); }}>
               <Icon name="log-out" size={18} /> Start over on this phone
             </button>
+            <AppVersion alarmOn={!!destination && !destination.rang} />
           </div>
         </Sheet>
       )}
@@ -240,7 +244,7 @@ export function HomeScreen() {
         .home-actions { display: flex; flex-direction: column; gap: 14px; }
         .home-places { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 2px; scrollbar-width: none; }
         .home-places::-webkit-scrollbar { display: none; }
-        .home-place { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 99px; background: #fff;
+        .home-place { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 9px 14px; border-radius: 99px; background: #fff;
           box-shadow: inset 0 0 0 2px var(--gt-line); font-weight: 700; font-size: 14.5px; white-space: nowrap; transition: transform .1s; }
         .home-place:active { transform: scale(.95); }
         .home-place svg { color: var(--gt-sun-d); }
@@ -250,6 +254,7 @@ export function HomeScreen() {
         .home-crew-del { width: 52px; align-self: stretch; display: flex; align-items: center; justify-content: center; color: var(--gt-mute); }
         .home-crew-del:active, .home-clear:active, .home-more:active { opacity: .5; }
         .home-recent { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 4px; }
+        .home-more, .home-clear { min-width: 44px; min-height: 44px; }
         .home-more { padding: 10px 0 10px 14px; font-weight: 700; font-size: 13.5px; color: var(--gt-em-d); }
         .home-clear { padding: 10px 0 10px 14px; font-weight: 700; font-size: 13.5px; color: var(--gt-warn-d); }
         .home-crew-name { display: block; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

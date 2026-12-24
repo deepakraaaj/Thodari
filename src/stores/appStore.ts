@@ -14,6 +14,8 @@ import type {
   RideSetup,
   GroupContext,
 } from '../types';
+import type { Person, SharedPlace, SyncUser } from '../services/relayClient';
+import type { LatLng } from '../services/roadRoute';
 
 /** What the post-ride screen shows: measured on this phone during the ride. */
 export interface RideStats {
@@ -35,6 +37,8 @@ export interface RideSummary {
   distanceM: number;
   maxRiders: number;
   alerts: number;
+  /** Meeting one friend: who, and whether we got together. */
+  meetup?: { friend: string; met: boolean };
 }
 
 /** "Wake me near my stop": a pinned place and how early to ring. Works offline once set. */
@@ -66,24 +70,39 @@ export interface MeetPoint {
 /** "Alert me as friends get close": who, at which distances, and what has rung so far. */
 /** One friend alert: a distance from the meeting point, or a pinned place on their way. */
 export interface Breakpoint {
-  m: number;          // distance from the meeting point (unused when `at` is set)
-  at?: MeetPoint;     // pinned place: fires within PLACE_RADIUS_M of it
+  m: number;          // distance from the meeting point; with `at`, that stop's fence (0 = the default, see fenceOf)
+  at?: MeetPoint;     // pinned place on their way
 }
 
 export interface FriendWatch {
   roomId: string;                    // the ride it was set in; dropped on joining another
   friendIds: string[];
-  breakpoints: Breakpoint[];         // route order, 2–3 of them
+  breakpoints: Breakpoint[];         // route order; the last one is the alarm
   fired: Record<string, number>;     // friendId → breakpoints already passed
   ringing: { name: string; text: string } | null; // final alarm showing
+  line?: LatLng[];                   // the road through the stops, as drawn at setup
 }
 
 /** The friend alert sheet's unsaved choices; kept while pinning places on the map. */
 export interface FriendDraft {
   friendIds: string[];
   meet: MeetPoint | null;            // null = where I am
-  rows: { km: string; at?: MeetPoint }[];
+  rows: { m: string; at?: MeetPoint }[];   // m = metres; with `at`, the stop's fence
+  line?: LatLng[];                   // the road through the stops; missing = not known
 }
+
+/** Can this phone's position be known? denied = not allowed for the app, off = the phone's switch. */
+export type LocationState = 'unknown' | 'on' | 'denied' | 'off';
+
+/** Have I got to the ride's shared place, and do the others know? (services/reach.ts) */
+export interface MyReach {
+  placeId: string;
+  state: 'set' | 'armed' | 'reached' | 'here' | 'told';
+  cid: string;
+}
+
+/** "I've left", still to be told to a ride so friends stop seeing me there. */
+export interface PendingLeft { roomId: string; user: SyncUser; at: number }
 
 /** Which set of Thodari's own tones plays (tones/README.md). */
 export type ToneStyle = 'game' | 'kuthu' | 'night';
@@ -99,11 +118,18 @@ interface AppState {
 
   // Room realtime state
   groupState: GroupState | null;
+  people: Person[];                  // everyone who said whether they're sharing, me included
 
   // My tracking state
   myPosition: RawPosition | null;
   isTracking: boolean;
   isPaused: boolean;
+  pausedUntil: number | null;        // sharing starts again by itself then, also after a restart
+  pendingLeft: PendingLeft[];        // rides I left whose relay hasn't confirmed it
+  voiceCursor: { roomId: string; at: number } | null; // clips and notes already received (relay clock)
+  locationState: LocationState;
+  place: (SharedPlace & { roomId: string }) | null; // where we're all going
+  myReach: MyReach | null;
 
   // Ride setup
   rideSetup: RideSetup;
@@ -116,7 +142,7 @@ interface AppState {
   meetPoint: MeetPoint | null;
   friendWatch: FriendWatch | null;
   friendDraft: FriendDraft | null;   // not persisted
-  alertsArmedFor: string | null;     // "Track a friend" ride whose alerts were switched on for me
+  alertsArmedFor: string | null;     // "Meet a friend" ride whose alerts were switched on for me
   metFriend: string | null;          // asking "You've met …! Stop sharing?" (not persisted)
 
   // Trip
@@ -193,6 +219,20 @@ const DEFAULT_RIDE_SETUP: RideSetup = {
   destinationName: null,
 };
 
+/** Every position updates the store, but rarely anything that's saved: don't write the same text again. */
+export function onlyChanges(storage: Storage): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  let saved: string | null = null;
+  return {
+    getItem: (key) => (saved = storage.getItem(key)),
+    setItem: (key, text) => {
+      if (text === saved) return;
+      storage.setItem(key, text);
+      saved = text;
+    },
+    removeItem: (key) => { storage.removeItem(key); saved = null; },
+  };
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
@@ -201,9 +241,16 @@ export const useAppStore = create<AppState>()(
       activeRoom:         null,
       roomList:           [],
       groupState:         null,
+      people:             [],
+      locationState:      'unknown',
+      place:              null,
+      myReach:            null,
       myPosition:         null,
       isTracking:         false,
       isPaused:           false,
+      pausedUntil:        null,
+      pendingLeft:        [],
+      voiceCursor:        null,
       rideSetup:          DEFAULT_RIDE_SETUP,
       activeTrip:         null,
       pins:               [],
@@ -225,10 +272,11 @@ export const useAppStore = create<AppState>()(
       setUser:           (user) => set({ user }),
       setAuthLoading:    (v)    => set({ isAuthLoading: v }),
 
-      // Friend alerts belong to the ride they were set in
+      // Friend alerts and a pause belong to the ride they were set in
       setActiveRoom:     (room) => set((s) => ({
         activeRoom: room,
         friendWatch: s.friendWatch && room && s.friendWatch.roomId !== room.id ? null : s.friendWatch,
+        ...(room?.id !== s.activeRoom?.id && { isPaused: false, pausedUntil: null }),
       })),
       setRoomList:       (list) => set({ roomList: list }),
       addRoomToList:     (item) =>
@@ -271,20 +319,28 @@ export const useAppStore = create<AppState>()(
         set({
           activeRoom:         null,
           groupState:         null,
+          people:             [],
+          place:              null,
+          myReach:            null,
           myPosition:         null,
           isTracking:         false,
           isPaused:           false,
+          pausedUntil:        null,
+          voiceCursor:        null,
+          rideStats:          null,
           activeTrip:         null,
           pins:               [],
           messages:           [],
           rideSetup:          DEFAULT_RIDE_SETUP,
           friendWatch:        null,
+          friendDraft:        null,
+          meetPoint:          null,
           metFriend:          null,
         }),
     }),
     {
       name: 'gt-storage',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => onlyChanges(localStorage)),
       partialize: (state) => ({
         user: state.user,
         roomList: state.roomList,
@@ -299,7 +355,12 @@ export const useAppStore = create<AppState>()(
         savedPlaces: state.savedPlaces,
         meetPoint: state.meetPoint,
         friendWatch: state.friendWatch,
+        place: state.place,
+        myReach: state.myReach,
         alertsArmedFor: state.alertsArmedFor,
+        pausedUntil: state.pausedUntil,
+        pendingLeft: state.pendingLeft,
+        voiceCursor: state.voiceCursor,
       }),
     }
   )

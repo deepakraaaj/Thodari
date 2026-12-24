@@ -17,7 +17,9 @@ export function useRideStats() {
 
   const update = (fn: (s: RideStats) => Partial<RideStats>) => {
     const { rideStats, setRideStats } = useAppStore.getState();
-    if (rideStats) setRideStats({ ...rideStats, ...fn(rideStats) });
+    if (!rideStats) return;
+    const change = fn(rideStats);
+    if (Object.keys(change).length) setRideStats({ ...rideStats, ...change });
   };
 
   // Start fresh for a new ride; keep going if this is the same ride after a restart

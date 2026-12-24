@@ -14,11 +14,13 @@ import type { BackgroundGeolocationPlugin } from '@capacitor-community/backgroun
 import { haversineMeters, secondsSince } from '../utils/math';
 import { filterFix, newFilterState, type FilterState } from '../utils/locationFilter';
 import { alertsPending, livePositionDue, syncIntervalMs } from '../utils/syncPace';
-import { broadcastLocation, msSinceLastSync, sendLooking, startLive, stopLive } from './locationBroadcast';
+import { broadcastLocation, flushLeft, msSinceLastSync, sendLooking, startLive, stopLive } from './locationBroadcast';
 import { onNativeTick } from './liveSocket';
 import { isLive, isWatched, tickLive } from './liveLink';
 import { RidePermissions } from './ridePermissions';
-import { checkArrival } from './arrival';
+import { askLocation, checkLocation, clearReminders, justAsked, locationIsOff, remindIfDue } from './locationGate';
+import { checkReach, flushReach } from './reach';
+import { checkArrival, checkLost, isGuarded, resetArrival } from './arrival';
 import { useAppStore } from '../stores/appStore';
 import type { RawPosition, GroupSettings, PrivacyMode } from '../types';
 import {
@@ -46,61 +48,87 @@ interface GeoSyncConfig {
 
 interface SyncState {
   lastSyncPosition:  RawPosition | null;
-  lastSyncTime:      number;
+  lastSyncTime:      number;  // this phone's clock, not the GPS's
   lastMovedTime:     number;  // for stationary detection
   watchId:           string | null;
   webWatchId:        number | null;  // browser navigator.geolocation watch id
-  isPaused:          boolean;
+  noticeFor:         'ride' | 'solo' | null; // what Android's notice about the watcher says
   pauseTimer:        ReturnType<typeof setTimeout> | null;
   heartbeat:         ReturnType<typeof setInterval> | null;
   lastFix:           RawPosition | null;
+  lastFixAt:         number;  // when it got here, by this phone's clock
+  shown:             RawPosition | null; // solo: the last one the screens were given
   filter:            FilterState;
 }
 
-// Module-level singleton — only one tracking session at a time
-let _config:    GeoSyncConfig | null = null;
-let _syncState: SyncState = {
+const newState = (): SyncState => ({
   lastSyncPosition:  null,
   lastSyncTime:      0,
   lastMovedTime:     Date.now(),
   watchId:           null,
   webWatchId:        null,
-  isPaused:          false,
+  noticeFor:         null,
   pauseTimer:        null,
   heartbeat:         null,
   lastFix:           null,
+  lastFixAt:         0,
+  shown:             null,
   filter:            newFilterState(),
-};
+});
+
+// Module-level singleton — only one tracking session at a time
+let _config:    GeoSyncConfig | null = null;
+let _syncState: SyncState = newState();
 
 export async function startTracking(config: GeoSyncConfig): Promise<void> {
-  if (_syncState.watchId || _syncState.webWatchId !== null) {
-    await stopTracking();
-  }
+  // A watcher that's running is kept: Android may refuse to start one with the app in the background
+  const running = getIsTracking();
+  const { watchId, webWatchId, noticeFor, lastFix, lastFixAt, filter } = _syncState;
+  endSession();
 
   _config = config;
-  _syncState = {
-    lastSyncPosition:  null,
-    lastSyncTime:      0,
-    lastMovedTime:     Date.now(),
-    watchId:           null,
-    webWatchId:        null,
-    isPaused:          false,
-    pauseTimer:        null,
-    heartbeat:         null,
-    lastFix:           null,
-    filter:            newFilterState(),
-  };
+  _syncState = newState();
+  if (running) Object.assign(_syncState, { watchId, webWatchId, noticeFor, lastFix, lastFixAt, filter });
+  else resetArrival();
 
+  const paused = isPausedNow(); // may have started before the app was closed
+  if (useAppStore.getState().isPaused !== paused) useAppStore.setState({ isPaused: paused });
+  const { pausedUntil } = useAppStore.getState();
+  if (pausedUntil) _syncState.pauseTimer = setTimeout(isPausedNow, pausedUntil - Date.now());
 
-  // Time-based sync even when no new fix arrives (stationary, or OS batching
-  // fixes): keeps me "online" for others and fetches their positions.
+  // Runs even when no new fix arrives. Ride: keeps me "online" for others and fetches their
+  // positions. Solo: notices when location is off or GPS is lost.
+  onNativeTick(heartbeat); // the timer below is frozen a minute after leaving the screen
+  document.addEventListener('visibilitychange', onVisible);
+  _syncState.heartbeat = setInterval(heartbeat, HEARTBEAT_TICK_MS);
   if (config.roomId) {
-    startLive(config.roomId);
-    onNativeTick(heartbeat); // the timer below is frozen a minute after leaving the screen
+    startLive(config.roomId, shareable);
     document.addEventListener('visibilitychange', sendLooking);
-    _syncState.heartbeat = setInterval(heartbeat, HEARTBEAT_TICK_MS);
   }
 
+  if (!running || oldNotice()) await startWatcher(config, !config.roomId);
+}
+
+/** Android's notice still describes the ride (or trip) before this one. Replaced only on screen, see above. */
+const oldNotice = (): boolean =>
+  _syncState.watchId !== null && document.visibilityState === 'visible' && _syncState.noticeFor !== (_config?.roomId ? 'ride' : 'solo');
+
+let _starting: Promise<void> | null = null;
+
+/** Asks for location if needed (`tapped`: from a button), then starts getting positions. */
+export function turnOnLocation(tapped: boolean): Promise<unknown> {
+  if (!_config) return askLocation(tapped);
+  if (getIsTracking()) return askLocation(tapped); // positions resume by themselves
+  return _starting ?? startWatcher(_config, tapped);
+}
+
+function startWatcher(config: GeoSyncConfig, tapped = false): Promise<void> {
+  const run = watch(config, tapped).finally(() => { if (_starting === run) _starting = null; });
+  _starting = run;
+  return run;
+}
+
+async function watch(config: GeoSyncConfig, tapped: boolean): Promise<void> {
   if (IS_WEB) {
     // Use browser's native geolocation API on web
     if (!('geolocation' in navigator)) {
@@ -111,6 +139,7 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
 
     const webWatchId = navigator.geolocation.watchPosition(
       (position) => {
+        useAppStore.setState({ locationState: 'on' });
 
         const raw: RawPosition = {
           lat:       position.coords.latitude,
@@ -125,6 +154,11 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
         handlePositionUpdate(raw);
       },
       (err) => {
+        if (err.code === 1) { // not allowed: start again once it is
+          navigator.geolocation.clearWatch(webWatchId);
+          if (_syncState.webWatchId === webWatchId) _syncState.webWatchId = null;
+          useAppStore.setState({ locationState: 'denied' });
+        }
         console.error('[GeoSync] Browser geolocation error:', {
           code: err.code,
           message: err.message,
@@ -145,105 +179,127 @@ export async function startTracking(config: GeoSyncConfig): Promise<void> {
   try {
     // Ask first: if the watcher starts before permission is granted, Android
     // silently never delivers updates and refuses the foreground service.
-    // (requestPermissions comes from Capacitor's base Plugin class.)
-    const perms = await (BackgroundGeolocation as unknown as {
-      requestPermissions(): Promise<{ location: string }>;
-    }).requestPermissions();
-    if (perms.location !== 'granted') {
-      console.error('[GeoSync] Location permission not granted:', perms.location);
-      await BackgroundGeolocation.openSettings();
+    // Then the "Turn on location?" dialog. In a ride, LocationGate stays up until it's on.
+    if (!(await askLocation(tapped))) {
+      console.error('[GeoSync] Location is off or not allowed; tracking not started');
       return;
     }
+    if (_config !== config) return; // ended while the popups were up
 
-    if (Capacitor.getPlatform() === 'android') {
-      // Device Location switch off → one-tap "Turn on location?" dialog.
-      const { granted: locationOn } = await RidePermissions.ensureLocationOn();
-      if (!locationOn) {
-        console.error('[GeoSync] Device location is off; tracking not started');
-        return;
-      }
-      // Shows the "sharing your location" notice; tracking works even if declined.
-      await RidePermissions.ensureNotifications().catch(() => {});
-      // Stops the OS from pausing tracking on a locked screen. Asked each ride until allowed.
-      await RidePermissions.ensureBatteryExemption().catch(() => {});
-    }
-
-    const id = await BackgroundGeolocation.addWatcher(
-      {
-        backgroundTitle:   config.roomId ? 'Thodari is sharing your location' : 'Thodari is watching for your stop',
-        backgroundMessage: config.roomId
-          ? 'Your group can see you. Stop the ride to end sharing.'
-          : 'An alarm rings before you arrive. Works without mobile data.',
-        requestPermissions: true,
-        stale: false,
-        // Ride: let the JS sync threshold decide what to send. Solo: a fix every ~25 m is plenty.
-        distanceFilter: config.roomId ? 0 : 25,
-      },
-      (location, err) => {
-        if (err) {
-          console.error('[GeoSync] Background watcher error:', err);
-          return;
-        }
-        if (!location) return;
-        handlePositionUpdate({
-          lat:       location.latitude,
-          lng:       location.longitude,
-          accuracy:  location.accuracy,
-          speed:     location.speed,
-          heading:   location.bearing,
-          timestamp: location.time ?? Date.now(),
-        });
-      }
-    );
-    _syncState.watchId = id;
+    await addWatcher(config);
+    if (Capacitor.getPlatform() === 'android') askTheRest(config); // tracking runs meanwhile
   } catch (err) {
     console.error('[GeoSync] Failed to start background watcher:', err);
   }
 }
 
-export async function stopTracking(): Promise<void> {
+async function addWatcher(config: GeoSyncConfig): Promise<void> {
+  let id: string | null = null;
+  let failed = false;
+  id = await BackgroundGeolocation.addWatcher(
+    {
+      backgroundTitle:   config.roomId ? 'Thodari is sharing your location' : 'Thodari is watching for your stop',
+      backgroundMessage: config.roomId
+        ? 'Your group can see you. Stop the ride to end sharing.'
+        : 'An alarm rings before you arrive. Works without mobile data.',
+      requestPermissions: true,
+      stale: false,
+      // Every fix, also standing still: silence then means GPS is lost, not that we're parked.
+      // (GPS runs once a second whatever this says; it only decides which fixes are passed on.)
+      distanceFilter: 0,
+    },
+    (location, err) => {
+      if (err) {
+        console.error('[GeoSync] Background watcher error:', err);
+        failed = true;
+        if (id && _syncState.watchId === id) { _syncState.watchId = null; removeWatcher(id); } // the heartbeat tries again
+        return;
+      }
+      if (!location) return;
+      handlePositionUpdate({
+        lat:       location.latitude,
+        lng:       location.longitude,
+        accuracy:  location.accuracy,
+        speed:     location.speed,
+        heading:   location.bearing,
+        timestamp: location.time ?? Date.now(),
+      });
+    }
+  );
+  if (failed || !_config) { await removeWatcher(id); return; } // didn't start, or no longer wanted
+  // The old one goes only now: there's always one running, so Android has no reason to stop us
+  const old = _syncState.watchId;
+  _syncState.watchId = id;
+  _syncState.noticeFor = config.roomId ? 'ride' : 'solo';
+  if (old) await removeWatcher(old);
+}
+
+const removeWatcher = (id: string): Promise<void> =>
+  BackgroundGeolocation.removeWatcher({ id }).catch((err) => console.warn('[GeoSync] Error clearing native watch:', err));
+
+/** Popups for what tracking is better with but can do without. */
+async function askTheRest(config: GeoSyncConfig): Promise<void> {
+  // Every Capacitor plugin with permissions has checkPermissions
+  const plugin = RidePermissions as unknown as { checkPermissions(): Promise<{ notifications: string }> };
+  const before = await plugin.checkPermissions().catch(() => null);
+  // Shows the "sharing your location" notice; tracking works even if declined.
+  const { granted } = await RidePermissions.ensureNotifications().catch(() => ({ granted: false }));
+  // Allowed only now: the notice was dropped when the watcher started, so start it again
+  if (granted && before?.notifications !== 'granted' && _config === config && document.visibilityState === 'visible') await addWatcher(config).catch(() => {});
+  // Stops the OS from pausing tracking on a locked screen. Asked each ride until allowed.
+  await RidePermissions.ensureBatteryExemption().catch(() => {});
+}
+
+/** Ends everything but the watcher itself. */
+function endSession(): void {
+  _config = null; // first: a late fix must not go out
   stopLive();
   document.removeEventListener('visibilitychange', sendLooking);
-  if (_syncState.webWatchId !== null) {
-    navigator.geolocation.clearWatch(_syncState.webWatchId);
-    _syncState.webWatchId = null;
+  document.removeEventListener('visibilitychange', onVisible);
+  clearReminders();
+  if (_syncState.heartbeat) clearInterval(_syncState.heartbeat);
+  if (_syncState.pauseTimer) clearTimeout(_syncState.pauseTimer);
+  _syncState.heartbeat = null;
+  _syncState.pauseTimer = null;
+}
+
+/** The ride or trip is over. With a wake-up alarm still set, tracking goes on for that alone. */
+export async function stopTracking(): Promise<void> {
+  if (_config && getIsTracking() && useAppStore.getState().destination) {
+    if (_config.roomId) await startTracking({ ..._config, roomId: null, privacy: 'full', onSyncFired: () => {} });
+    return;
   }
-  if (_syncState.heartbeat) {
-    clearInterval(_syncState.heartbeat);
-    _syncState.heartbeat = null;
-  }
-  if (_syncState.watchId) {
-    try {
-      await BackgroundGeolocation.removeWatcher({ id: _syncState.watchId });
-    } catch (err) {
-      console.warn('[GeoSync] Error clearing native watch:', err);
-    }
-    _syncState.watchId = null;
-  }
-  if (_syncState.pauseTimer) {
-    clearTimeout(_syncState.pauseTimer);
-    _syncState.pauseTimer = null;
-  }
-  _config = null;
+  endSession();
+  resetArrival();
+  const { webWatchId, watchId } = _syncState;
+  _syncState.webWatchId = null;
+  _syncState.watchId = null;
+  if (webWatchId !== null) navigator.geolocation.clearWatch(webWatchId);
+  if (watchId) await removeWatcher(watchId);
 }
 
 export function pauseTracking(durationMs: number): void {
   if (!_config) return;
-  _syncState.isPaused = true;
-
+  useAppStore.setState({ isPaused: true, pausedUntil: Date.now() + durationMs });
   if (_syncState.pauseTimer) clearTimeout(_syncState.pauseTimer);
-  _syncState.pauseTimer = setTimeout(() => {
-    _syncState.isPaused = false;
-    _syncState.pauseTimer = null;
-  }, durationMs);
+  _syncState.pauseTimer = setTimeout(isPausedNow, durationMs);
 }
 
 export function resumeTracking(): void {
-  _syncState.isPaused = false;
+  useAppStore.setState({ isPaused: false, pausedUntil: null });
   if (_syncState.pauseTimer) {
     clearTimeout(_syncState.pauseTimer);
     _syncState.pauseTimer = null;
   }
+}
+
+/** Ends the pause when its time is up: the timer may be frozen, so every fix and heartbeat asks. */
+function isPausedNow(): boolean {
+  const { pausedUntil } = useAppStore.getState();
+  if (pausedUntil === null) return false;
+  if (Date.now() < pausedUntil) return true;
+  resumeTracking();
+  return false;
 }
 
 export function updateSettings(settings: GroupSettings): void {
@@ -257,20 +313,23 @@ export function updatePrivacy(privacy: PrivacyMode): void {
 function handlePositionUpdate(raw: RawPosition): void {
   if (!_config) return;
 
+  // Even a fix that's dropped below shows that GPS is alive
+  if (isGuarded(useAppStore.getState().destination)) RidePermissions.armWatchdog().catch(() => {});
+
   const pos = filterFix(_syncState.filter, raw);
   if (!pos) {
     return;
   }
   _syncState.lastFix = pos;
-
+  _syncState.lastFixAt = Date.now();
 
   // Always update local UI state regardless of sync threshold
-  _config.onPositionUpdate(pos);
+  if (_config.roomId || worthShowing(pos)) _config.onPositionUpdate(pos);
   checkArrival(pos);
 
   if (!_config.roomId) return; // solo trip: nothing to share
 
-  if (_syncState.isPaused) {
+  if (isPausedNow()) {
     return;
   }
 
@@ -279,11 +338,20 @@ function handlePositionUpdate(raw: RawPosition): void {
     return;
   }
 
+  checkReach(pos);
+
   const shouldSync = checkSyncThreshold(pos);
   if (shouldSync) {
     fireSync(pos);
-  } else {
   }
+}
+
+/** Solo: nothing needs redrawing (and saving) every second for hours; the alarm still checks every fix. */
+function worthShowing(pos: RawPosition): boolean {
+  const { shown } = _syncState;
+  if (shown && pos.timestamp - shown.timestamp < SHOW_EVERY_MS && haversineMeters(shown.lat, shown.lng, pos.lat, pos.lng) < SHOW_EVERY_M) return false;
+  _syncState.shown = pos;
+  return true;
 }
 
 function checkSyncThreshold(pos: RawPosition): boolean {
@@ -305,7 +373,7 @@ function checkSyncThreshold(pos: RawPosition): boolean {
     pos.lat, pos.lng
   );
 
-  const msSinceSync = pos.timestamp - lastSyncTime;
+  const msSinceSync = Date.now() - lastSyncTime;
 
   // Update lastMovedTime when we detect meaningful movement
   if (distMoved > 5) {
@@ -328,7 +396,7 @@ function fireSync(pos: RawPosition): void {
   if (!_config) return;
 
   _syncState.lastSyncPosition = pos;
-  _syncState.lastSyncTime     = pos.timestamp;
+  _syncState.lastSyncTime     = Date.now();
 
   _config.onSyncFired(pos);
 
@@ -340,6 +408,9 @@ function fireSync(pos: RawPosition): void {
  * If anyone is drifting or separated, keep full speed so alerts stay prompt.
  */
 const HEARTBEAT_TICK_MS = 5_000;
+const GPS_LOST_MS = 3 * 60_000;
+const SHOW_EVERY_MS = 10_000;
+const SHOW_EVERY_M = 10;
 
 function canRelax(): boolean {
   if (secondsSince(_syncState.lastMovedTime) <= STATIONARY_THRESHOLD_SECONDS) return false;
@@ -359,13 +430,51 @@ function currentIntervalMs(relaxed: boolean): number {
 }
 
 function heartbeat(): void {
-  if (!_config?.roomId) return;
+  if (!_config) return;
+  if (!_config.roomId && !useAppStore.getState().destination) { stopTracking(); return; } // cancelled
+  flushLeft();
+  keepLocationOn();
+  checkLost();
+  if (!_config.roomId) return;
+  isPausedNow();
   tickLive();
+  if (!_config?.roomId) return; // that ended the meet-up
+  flushReach();
   if (msSinceLastSync() < currentIntervalMs(canRelax())) return;
 
-  const share = !_syncState.isPaused && _config.privacy !== 'anonymous' && _syncState.lastFix;
-  if (share) fireSync({ ..._syncState.lastFix!, timestamp: Date.now() });
+  const pos = shareable();
+  if (pos) fireSync(pos);
   else broadcastLocation(_config.roomId, null); // still fetch everyone else
+}
+
+/**
+ * Where I am now, if my group may know. A parked phone still gets a fix a second, so minutes
+ * without one means GPS is lost: the last position is old, and mustn't go out as if it were live.
+ */
+function shareable(): RawPosition | null {
+  if (!_config?.roomId || _config.privacy === 'anonymous' || locationIsOff() || isPausedNow()) return null;
+  return Date.now() - _syncState.lastFixAt < GPS_LOST_MS ? _syncState.lastFix : null;
+}
+
+/** Location switched off mid-ride or mid-trip: popup if the app is open, a notification if it isn't. */
+async function keepLocationOn(): Promise<void> {
+  const wasOff = locationIsOff();
+  await checkLocation().catch(() => {});
+  if (!_config) return;
+  if (!locationIsOff()) {
+    // On again, however that came about (popup, a friend's reminder, the phone's settings)
+    if (useAppStore.getState().locationState === 'on' && !getIsTracking() && !_starting) startWatcher(_config);
+    return;
+  }
+  _syncState.lastFix = null;
+  if (document.visibilityState === 'hidden') remindIfDue();
+  else if (!wasOff && !justAsked()) turnOnLocation(false);
+}
+
+function onVisible(): void {
+  if (document.visibilityState !== 'visible' || !_config) return;
+  if (oldNotice() && !_starting) startWatcher(_config);
+  checkLocation().catch(() => {}).then(() => { if (_config && locationIsOff() && !justAsked()) turnOnLocation(false); });
 }
 
 /** True while tracking for a solo wake-up alarm (no ride). */
@@ -378,5 +487,5 @@ export function getIsTracking(): boolean {
 }
 
 export function getIsPaused(): boolean {
-  return _syncState.isPaused;
+  return isPausedNow();
 }

@@ -3,7 +3,7 @@ import type { IconName } from '../components/ui/Icon';
 import { ACTIVITIES } from '../components/ui/kit';
 
 /**
- * "Track a friend" is a normal ride, recognised by its name. A new ride type would break friends
+ * "Meet a friend" is a normal ride, recognised by its name. A new ride type would break friends
  * on older app versions, which have no settings for it. 'convoy' is the calmest fit (2 km apart).
  */
 const PREFIX = 'Meet up with ';
@@ -13,5 +13,5 @@ export const isMeetup = (rideName: string) => rideName.startsWith(PREFIX);
 
 /** What a ride is called and its icon, in lists. */
 export function rideKind(ride: { name: string; context: GroupContext }): { label: string; icon: IconName } {
-  return isMeetup(ride.name) ? { label: 'Tracking a friend', icon: 'users' } : ACTIVITIES[ride.context] ?? ACTIVITIES.biker;
+  return isMeetup(ride.name) ? { label: 'Meeting a friend', icon: 'users' } : ACTIVITIES[ride.context] ?? ACTIVITIES.biker;
 }

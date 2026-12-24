@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { startRide } from '../services/startRide';
+import { askLocation } from '../services/locationGate';
+import { useStartRide } from '../hooks/useStartRide';
 import { getContextDefaults } from '../utils/contextDefaults';
 import { formatDistance } from '../utils/math';
 import { shareInvite } from '../utils/invite';
@@ -21,6 +22,7 @@ export function CreateRoomScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [code, setCode] = useState('');
+  const { here, start } = useStartRide();
 
   if (!user) return null;
 
@@ -29,10 +31,19 @@ export function CreateRoomScreen() {
   const alertAt = getContextDefaults(context).separationThresholdMeters;
 
   const handleCreate = async () => {
+    if (loading) return;
     setError('');
     setLoading(true);
+    if (!(await askLocation(true).catch(() => false))) {
+      setError('Turn on location first, so your group can see you.');
+      setLoading(false);
+      return;
+    }
+    if (!here()) return;
     try {
-      setCode(await startRide(roomName.trim() || fallbackName, context));
+      const made = await start(roomName.trim() || fallbackName, context);
+      if (!made) return; // went back meanwhile
+      setCode(made);
       setDefaultContext(context); // offered first next time
     } catch {
       setError("Couldn't create the ride. Check your internet and try again.");
@@ -44,7 +55,7 @@ export function CreateRoomScreen() {
   if (code) {
     return (
       <div className="screen">
-        <TopBar onBack={() => navigate('/', { replace: true })} title="Invite your group" />
+        <TopBar onBack={() => navigate('/active-ride', { replace: true })} title="Invite your group" />
         <div className="screen-fill" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
           <Mascot size={88} mood="cheer" className="gt-pop" />
           <h1 className="gt-h1" style={{ marginTop: 12 }}>Your ride is ready</h1>

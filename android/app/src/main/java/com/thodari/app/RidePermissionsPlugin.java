@@ -1,12 +1,16 @@
 package com.thodari.app;
 
 import android.Manifest;
+import android.app.KeyguardManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -19,6 +23,7 @@ import android.provider.Settings;
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.location.LocationManagerCompat;
 
 import com.getcapacitor.JSObject;
@@ -60,6 +65,7 @@ public class RidePermissionsPlugin extends Plugin {
     private static final long[] ALERT_VIBRATION = { 0, 400, 200, 400 };
     /** Tone sets in res/raw, named <set>_<tone>; the first is the default. */
     private static final String[] STYLES = { "game", "kuthu", "night" };
+    private static final String TALK_CHANNEL = "ride_talk";
     private static final String FRIEND_CHANNEL = "friend_alerts";
     private MediaPlayer chime; // kept, or it could be cleaned up mid-chime
     private PluginCall pendingLocationCall;
@@ -68,6 +74,7 @@ public class RidePermissionsPlugin extends Plugin {
     @PluginMethod
     public void notifyAlert(PluginCall call) {
         Context ctx = getContext();
+        if (call.getInt("id", ALERT_ID) == Watchdog.LOST_ID && !Watchdog.pageLost()) { call.resolve(); return; }
         String tone = call.getString("tone", ""), style = style(call);
         // Android fixes a channel's sound when it's created, so each sound has its own channel
         String channelId = ALERT_CHANNEL, name = "Group alerts", about = "When someone separates from or rejoins the group";
@@ -98,7 +105,8 @@ public class RidePermissionsPlugin extends Plugin {
         }
 
         Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
-        PendingIntent open = launch == null ? null : PendingIntent.getActivity(
+        PendingIntent open = tone.equals("voice") ? talkIntent(ctx) // hear it and answer, also while locked
+            : launch == null ? null : PendingIntent.getActivity(
             ctx, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, channelId)
@@ -119,6 +127,100 @@ public class RidePermissionsPlugin extends Plugin {
         call.resolve();
     }
 
+    private static PendingIntent talkIntent(Context ctx) {
+        return PendingIntent.getActivity(ctx, 3, new Intent(ctx, TalkActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** A silent notification that stays during a ride: talk to the group without unlocking. */
+    @PluginMethod
+    public void showTalk(PluginCall call) {
+        Context ctx = getContext();
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(TALK_CHANNEL) == null) {
+            // Default importance: some phones leave quieter ones off the lock screen
+            NotificationChannel channel = new NotificationChannel(TALK_CHANNEL, "Talk button", NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription("Talk to your group from the lock screen during a ride");
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(channel);
+        }
+        PendingIntent talk = talkIntent(ctx);
+        boolean reply = Boolean.TRUE.equals(call.getBoolean("reply", false)); // someone just talked: goes once tapped
+        try {
+            NotificationManagerCompat.from(ctx).notify(call.getInt("id", 7304), new NotificationCompat.Builder(ctx, TALK_CHANNEL)
+                .setSmallIcon(ctx.getApplicationInfo().icon)
+                .setContentTitle(call.getString("title", "Talk to your group"))
+                .setContentText(call.getString("body", "Works while your phone is locked"))
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(!reply)
+                .setAutoCancel(reply)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setShowWhen(false)
+                .setContentIntent(talk)
+                .addAction(0, "Talk", talk)
+                .build());
+        } catch (SecurityException e) {
+            // notifications declined: talking still works in the app
+        }
+        call.resolve();
+    }
+
+    /** "Talk" was tapped; kept until the page listens. */
+    void talkAsked(boolean locked) {
+        JSObject o = new JSObject();
+        o.put("locked", locked);
+        notifyListeners("talk", o, true);
+    }
+
+    /** Out loud on a locked phone; `played` false if the phone is on silent, in a call and so on. */
+    @PluginMethod
+    public void playVoice(PluginCall call) {
+        VoicePlayer.play(getContext(), call.getString("data", ""), played -> {
+            JSObject ret = new JSObject();
+            ret.put("played", played);
+            call.resolve(ret);
+        });
+    }
+
+    /** The page has covered the map. */
+    @PluginMethod
+    public void talkShown(PluginCall call) {
+        getActivity().runOnUiThread(() -> { ((MainActivity) getActivity()).showPage(true); call.resolve(); });
+    }
+
+    @PluginMethod
+    public void endTalk(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject ret = new JSObject();
+            ret.put("locked", ((MainActivity) getActivity()).endTalk());
+            call.resolve(ret);
+        });
+    }
+
+    /** Asks for the PIN or fingerprint, to go from talking to the whole app. */
+    @PluginMethod
+    public void unlock(PluginCall call) {
+        MainActivity app = (MainActivity) getActivity();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) { unlocked(call, true); return; }
+        app.runOnUiThread(() -> ((KeyguardManager) app.getSystemService(Context.KEYGUARD_SERVICE))
+            .requestDismissKeyguard(app, new KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { app.endTalk(); unlocked(call, true); }
+                @Override public void onDismissCancelled() { unlocked(call, false); }
+                @Override public void onDismissError() { // not locked (any more)
+                    unlocked(call, !app.endTalk());
+                }
+            }));
+    }
+
+    private static void unlocked(PluginCall call, boolean yes) {
+        JSObject ret = new JSObject();
+        ret.put("unlocked", yes);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void getSystemInsets(PluginCall call) {
         JSObject ret = new JSObject();
@@ -130,7 +232,7 @@ public class RidePermissionsPlugin extends Plugin {
     @PluginMethod
     public void startAlarm(PluginCall call) {
         ArrivalAlarm.start(getContext(), call.getString("title", "Wake up"), call.getString("body", ""),
-            call.getString("action", "I'm awake"), toneRes(style(call), "kelambu".equals(call.getString("tone")) ? "kelambu" : "wake_up"));
+            call.getString("action", "I'm awake"), toneRes(style(call), "kelambu".equals(call.getString("tone")) ? "kelambu" : "wake_up"), call.getString("speech"));
         call.resolve();
     }
 
@@ -145,13 +247,22 @@ public class RidePermissionsPlugin extends Plugin {
     }
 
     /** Plays one tone at alarm volume, replacing any still playing. */
-    private void playOnce(int tone) {
+    private void playOnce(int tone) { playOnce(tone, null); }
+
+    /** `speech` is said once the tone has finished. */
+    private void playOnce(int tone, String speech) {
         if (chime != null) chime.release();
         chime = MediaPlayer.create(getContext(), tone, new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build(), AudioManager.AUDIO_SESSION_ID_GENERATE);
-        if (chime != null) chime.start(); // null: sound unavailable, a notification still vibrates
+        Runnable say = () -> Speaker.say(getContext(), speech, () -> {}, () -> {});
+        if (chime != null) {
+            if (speech != null) chime.setOnCompletionListener(p -> say.run());
+            chime.start();
+        } else if (speech != null) { // tone unavailable: still say it, and the notification vibrates
+            say.run();
+        }
     }
 
     @PluginMethod
@@ -173,7 +284,7 @@ public class RidePermissionsPlugin extends Plugin {
     public void friendChime(PluginCall call) {
         Context ctx = getContext();
         boolean twice = call.getInt("level", 1) == 2;
-        playOnce(toneRes(style(call), twice ? "friend_closer" : "friend_coming"));
+        playOnce(toneRes(style(call), twice ? "friend_closer" : "friend_coming"), call.getString("speech"));
 
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(FRIEND_CHANNEL) == null) {
@@ -219,6 +330,85 @@ public class RidePermissionsPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("ringing", ArrivalAlarm.isRinging());
         call.resolve(ret);
+    }
+
+    /** A wake-up stop is set and being watched; see Watchdog. */
+    @PluginMethod
+    public void armWatchdog(PluginCall call) {
+        Watchdog.arm(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void disarmWatchdog(PluginCall call) {
+        Watchdog.disarm(getContext());
+        call.resolve();
+    }
+
+    /** Looks without asking: what could keep the wake-up alarm from waking someone. */
+    @PluginMethod
+    public void alarmReadiness(PluginCall call) {
+        Context ctx = getContext();
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean notifications = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        if (notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { // the alarm's own channel can be switched off too
+            NotificationChannel channel = nm.getNotificationChannel(ArrivalAlarm.CHANNEL);
+            notifications = channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+        }
+        JSObject ret = new JSObject();
+        ret.put("alarmVolumePercent", Math.round(100f * am.getStreamVolume(AudioManager.STREAM_ALARM) / am.getStreamMaxVolume(AudioManager.STREAM_ALARM)));
+        ret.put("fullScreenAllowed", Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || nm.canUseFullScreenIntent());
+        ret.put("notificationsAllowed", notifications);
+        ret.put("batteryUnrestricted", isIgnoringBatteryOptimizations());
+        call.resolve(ret);
+    }
+
+    /** Android 14+ can withhold full-screen alarms; before that there is nothing to open. */
+    @PluginMethod
+    public void openFullScreenSetting(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try {
+                getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    Uri.parse("package:" + getContext().getPackageName())));
+            } catch (RuntimeException e) {
+                call.reject("This phone has no full-screen alarm setting");
+                return;
+            }
+        }
+        call.resolve();
+    }
+
+    /** Can we see where this phone is? `permission`: allowed for this app; `on`: the phone's Location switch. */
+    @PluginMethod
+    public void locationState(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("permission", ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_FINE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED);
+        ret.put("on", isLocationOn());
+        call.resolve(ret);
+    }
+
+    /** The copied text, so an invite can survive the install. Android only allows it with the app on screen. */
+    @PluginMethod
+    public void readClipboard(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject ret = new JSObject();
+            ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData clip = cm == null ? null : cm.getPrimaryClip();
+            CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(getContext());
+            ret.put("text", text == null ? "" : text.toString());
+            ret.put("focused", getActivity().hasWindowFocus()); // not yet: the empty answer means nothing
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void cancelNotification(PluginCall call) {
+        int id = call.getInt("id", 0);
+        if (id == Watchdog.LOST_ID) Watchdog.found(getContext());
+        else NotificationManagerCompat.from(getContext()).cancel(id);
+        call.resolve();
     }
 
     @PluginMethod

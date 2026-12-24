@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from './Icon';
 import type { GroupContext } from '../../types';
@@ -53,7 +53,7 @@ export function AvatarStack({ people, size = 32, max = 4 }: { people: { name: st
 }
 
 /** The Thodari pin. Happy when everyone is together, worried when someone isn't. */
-export function Mascot({ size = 96, mood = 'happy', className }: { size?: number; mood?: 'happy' | 'worried' | 'cheer'; className?: string }) {
+export function Mascot({ size = 96, mood = 'happy', className }: { size?: number; mood?: 'happy' | 'worried' | 'cheer' | 'sleep'; className?: string }) {
   const body = mood === 'worried' ? 'var(--gt-sun)' : 'var(--gt-em)';
   const shade = mood === 'worried' ? 'var(--gt-sun-d)' : 'var(--gt-em-d)';
   return (
@@ -66,6 +66,12 @@ export function Mascot({ size = 96, mood = 'happy', className }: { size?: number
           <path d="M33 40 Q39 32 45 40" stroke="var(--gt-ink)" strokeWidth="4" fill="none" strokeLinecap="round" />
           <path d="M55 40 Q61 32 67 40" stroke="var(--gt-ink)" strokeWidth="4" fill="none" strokeLinecap="round" />
           <path d="M40 52 Q50 64 60 52 Z" fill="var(--gt-ink)" />
+        </>
+      ) : mood === 'sleep' ? (
+        <>
+          <path d="M33 38 Q39 44 45 38" stroke="var(--gt-ink)" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+          <path d="M55 38 Q61 44 67 38" stroke="var(--gt-ink)" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+          <circle cx="50" cy="55" r="3.5" fill={shade} />
         </>
       ) : (
         <>
@@ -116,7 +122,7 @@ export function TopBar({ title, onBack, right }: { title?: string; onBack?: () =
   const navigate = useNavigate();
   return (
     <div className="gt-topbar">
-      <button className="gt-icon-btn" onClick={onBack ?? (() => navigate(-1))} aria-label="Back">
+      <button className="gt-icon-btn" onClick={onBack ?? (() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true })))} aria-label="Back">
         <Icon name="arrow-left" size={20} />
       </button>
       <div className="gt-topbar-title">{title}</div>
@@ -131,12 +137,32 @@ export function Sheet({ onClose, children, label }: { onClose: () => void; child
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  // Screen readers start here, not on the page behind
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => { sheet.current?.focus({ preventScroll: true }); }, [label]);
   return (
     <div className="gt-sheet-backdrop" onClick={onClose}>
-      <div className="gt-sheet" role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <div ref={sheet} className="gt-sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} style={{ outline: 'none' }} onClick={(e) => e.stopPropagation()}>
         <div className="gt-sheet-grip" />
         {children}
       </div>
     </div>
+  );
+}
+
+/** "Are you sure?" before something that can't be undone. */
+export function ConfirmSheet({ title, text, yes, no, onYes, onNo, busy }:
+  { title: string; text: string; yes: string; no: string; onYes: () => void; onNo: () => void; busy?: boolean }) {
+  return (
+    <Sheet label={title} onClose={onNo}>
+      <div style={{ textAlign: 'center', padding: '6px 4px 18px' }}>
+        <div className="gt-h2">{title}</div>
+        <p className="gt-sub" style={{ marginTop: 8 }}>{text}</p>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <button className="gt-btn gt-btn--warn" onClick={onYes} disabled={busy}>{yes}</button>
+        <button className="gt-btn gt-btn--ghost" onClick={onNo}>{no}</button>
+      </div>
+    </Sheet>
   );
 }

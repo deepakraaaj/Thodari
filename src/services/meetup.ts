@@ -1,5 +1,5 @@
 /**
- * "Track a friend" on autopilot, run on every member list (so it works with the phone locked):
+ * "Meet a friend" on autopilot, run on every member list (so it works with the phone locked):
  * arms the alerts when the friend joins, estimates their arrival, and stops sharing once we've met.
  */
 import { Capacitor } from '@capacitor/core';
@@ -10,7 +10,8 @@ import type { MemberLocation } from '../types';
 import { stopAlarm } from './arrival';
 import { DEFAULT_BREAKPOINTS, startFriendWatch } from './friendWatch';
 import { stopTracking } from './geoSync';
-import { addSample, etaMinutes, newMet, stepMet, type Met, type Sample } from './meetupLogic';
+import { sendLeft } from './locationBroadcast';
+import { addSample, etaMinutes, newMet, stepMet, TOGETHER_M, type Met, type Sample } from './meetupLogic';
 import { RidePermissions } from './ridePermissions';
 import { rideTotals } from './rideTotals';
 
@@ -22,11 +23,12 @@ let _room = '';
 let _samples = new Map<string, Sample[]>();
 let _measuredTo: MeetPoint | null = null;
 let _met: Met = newMet;
+let _friend: { friend: string; met: boolean } | undefined; // for the summary, even if they leave first
 
 export function checkMeetup(members: MemberLocation[]): void {
   const { activeRoom, user, myPosition, meetPoint, friendWatch, alertsArmedFor } = useAppStore.getState();
   if (!activeRoom || !user) return;
-  if (_room !== activeRoom.id) { _room = activeRoom.id; _samples = new Map(); _met = newMet; }
+  if (_room !== activeRoom.id) { _room = activeRoom.id; _samples = new Map(); _met = newMet; _friend = undefined; }
   const others = members.filter((m) => m.userId !== user.id);
   const now = Date.now();
 
@@ -39,7 +41,9 @@ export function checkMeetup(members: MemberLocation[]): void {
     _samples.set(m.userId, addSample(samples, { at: now, m: haversineMeters(m.lat, m.lng, target.lat, target.lng) }));
   }
 
-  if (!isMeetup(activeRoom.name) || others.length !== 1) return;
+  if (!isMeetup(activeRoom.name)) return;
+  if (others.length === 0) endIfTheyLeft(activeRoom.code, user.id);
+  if (others.length !== 1) return;
   const friend = others[0];
 
   // The one who started it is waiting: arm the alerts once (turning them off stays off).
@@ -54,6 +58,8 @@ export function checkMeetup(members: MemberLocation[]): void {
 
   const apart = myPosition && friend.status !== 'offline'
     ? haversineMeters(friend.lat, friend.lng, myPosition.lat, myPosition.lng) : null;
+  const wasMet = _friend?.met || (apart !== null && apart <= TOGETHER_M);
+  _friend = { friend: friend.displayName.split(' ')[0], met: wasMet };
   const { met, event } = stepMet(_met, apart, now);
   _met = met;
   const name = friend.displayName.split(' ')[0];
@@ -64,6 +70,22 @@ export function checkMeetup(members: MemberLocation[]): void {
     endRide();
     useAppStore.getState().resetRideState();
     notify('Location sharing stopped', `You've met ${name}, so Thodari switched itself off.`);
+  }
+}
+
+/** One friend, and they ended it: so do I, as promised on joining. Losing signal isn't ending it. */
+function endIfTheyLeft(code: string, myId: string): void {
+  const { people, rideStats, friendWatch } = useAppStore.getState();
+  const friends = people.filter((p) => p.id !== myId);
+  if (friends.length !== 1 || friends[0].st !== 'left') return;
+  // Left before I (re)joined: they may be coming back too
+  if (!_friend && !(rideStats?.code === code && friends[0].ts > rideStats.startedAt)) return;
+  if (friendWatch?.ringing) return; // let the alarm be heard; checked again within half a minute
+  const name = friends[0].name.split(' ')[0];
+  endRide();
+  useAppStore.getState().resetRideState();
+  if (Capacitor.getPlatform() === 'android') {
+    RidePermissions.notifyAlert({ id: MET_NOTIFICATION_ID, title: `${name} stopped sharing`, body: 'So your location sharing has stopped too.' }).catch(() => {});
   }
 }
 
@@ -81,9 +103,10 @@ export function keepSharing(): void {
 /** Saves the summary and stops sharing. The caller decides which screen comes next. */
 export function endRide(): Promise<void> {
   const { activeRoom, friendWatch, setLastRide } = useAppStore.getState();
-  if (activeRoom) setLastRide({ name: activeRoom.name, context: activeRoom.context, ...rideTotals() });
+  if (activeRoom) setLastRide({ name: activeRoom.name, context: activeRoom.context, ...rideTotals(), meetup: isMeetup(activeRoom.name) && _room === activeRoom.id ? _friend : undefined });
   if (friendWatch?.ringing) stopAlarm();
   _room = '';
+  sendLeft();
   useAppStore.setState({ metFriend: null });
   return stopTracking();
 }

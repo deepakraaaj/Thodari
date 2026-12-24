@@ -1,4 +1,4 @@
-/** The decisions behind "Track a friend": when they'll arrive, and when we've met. No side effects. */
+/** The decisions behind "Meet a friend": when they'll arrive, and when we've met. No side effects. */
 
 export interface Sample { at: number; m: number } // time (ms), distance left
 
@@ -29,7 +29,7 @@ export interface Met {
 
 export const newMet: Met = { wasApart: false, closeSince: null, askedAt: null };
 
-const TOGETHER_M = 60;
+export const TOGETHER_M = 60;
 const APART_M = 200;
 const ASK_AFTER_MS = 2 * 60_000;
 export const END_AFTER_MS = 5 * 60_000;

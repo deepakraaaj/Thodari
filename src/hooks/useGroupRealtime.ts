@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { computeGroupState, joinedFor, type RawMemberData } from '../services/groupStateEngine';
+import { computeGroupState, joinedFor, lastStatusFor, type RawMemberData } from '../services/groupStateEngine';
 import { broadcastLocation, onMembers } from '../services/locationBroadcast';
 import { checkMeetup } from '../services/meetup';
 import { checkFriends } from '../services/friendWatch';
+import { locationIsOff } from '../services/locationGate';
+import { isMeetup } from '../utils/meetup';
 import type { RelayMember } from '../services/relayClient';
 import { useAppStore } from '../stores/appStore';
 import type { MemberRole } from '../types';
@@ -50,14 +52,31 @@ export function useGroupRealtime(riding: boolean) {
     const { id: roomId, settings, context } = activeRoom;
 
     stoppedSince.current.clear();
-    const unsubscribe = onMembers((members) => {
+    const unsubscribe = onMembers((received) => {
+      const { people, myPosition: pos } = useAppStore.getState();
+      const left = new Set(people.filter((p) => p.st === 'left').map((p) => p.id));
+      const members = received.filter((m) => m.id !== user.id && !left.has(m.id));
+      // Me, from this phone: the relay may not have my position (yet), and without it
+      // nobody has a distance to be measured from
+      if (pos) members.push({
+        id: user.id, name: user.display_name, color: user.avatar_color, role: activeRoom.myRole,
+        lat: pos.lat, lng: pos.lng, acc: pos.accuracy, spd: pos.speed, hdg: pos.heading, ts: pos.timestamp,
+      });
       for (const m of members) {
         const stopped = m.spd !== null && m.spd < STOPPED_SPEED_MS;
         if (!stopped) stoppedSince.current.delete(m.id);
         else if (!stoppedSince.current.has(m.id)) stoppedSince.current.set(m.id, m.ts);
       }
       setGroupState(computeGroupState(
-        members.map((m) => toRawMember(roomId, m)), settings, context, stoppedSince.current, joinedFor(roomId)
+        members.map((m) => toRawMember(roomId, m)), settings, context, stoppedSince.current, joinedFor(roomId),
+        {
+          meetup: isMeetup(activeRoom.name),
+          quiet: new Set([
+            ...people.filter((p) => p.id !== user.id && (p.st === 'paused' || p.st === 'nogps')).map((p) => p.id),
+            ...(locationIsOff() ? [user.id] : []), // where I last was says nothing about now
+          ]),
+          last: lastStatusFor(roomId),
+        }
       ));
       const current = useAppStore.getState().groupState?.members ?? [];
       checkMeetup(current); // first: it may switch the friend alerts on

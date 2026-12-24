@@ -5,6 +5,7 @@
  */
 import { CapacitorHttp } from '@capacitor/core';
 import { bearing, bearingDelta, formatDistance, haversineMeters, msToKmh } from '../utils/math';
+import { BESIDE_M } from '../utils/rideStatus';
 import type { MemberLocation, RawPosition } from '../types';
 
 export interface Whereabouts {
@@ -19,6 +20,7 @@ const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-we
 export function relativeTo(me: RawPosition | null, them: MemberLocation): string {
   if (!me) return '';
   const meters = haversineMeters(me.lat, me.lng, them.lat, them.lng);
+  if (meters < BESIDE_M) return 'with you';
   const toThem = bearing(me.lat, me.lng, them.lat, them.lng);
   const moving = me.heading !== null && (me.speed ?? 0) > 1;
 
@@ -53,7 +55,8 @@ export async function placeName(lat: number, lng: number): Promise<string | null
   try {
     const res = await CapacitorHttp.get({
       url: 'https://nominatim.openstreetmap.org/reverse',
-      params: { format: 'jsonv2', lat: String(lat), lon: String(lng), zoom: '17' },
+      // ~11 m is enough to name a place; the exact spot stays on the phone
+      params: { format: 'jsonv2', lat: lat.toFixed(4), lon: lng.toFixed(4), zoom: '17' },
       headers: { 'User-Agent': 'Thodari/1.0 (group ride safety app)', 'Accept-Language': 'en' },
       connectTimeout: 4000,
       readTimeout: 4000,

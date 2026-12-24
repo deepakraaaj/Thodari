@@ -4,10 +4,11 @@
  * reconnects.
  */
 import { endSocket, openSocket, type Socket } from './liveSocket';
-import { RELAY_URL, type IncomingVoice, type RelayMember } from './relayClient';
+import { RELAY_URL, type IncomingVoice, type Note, type Person, type RelayMember, type SharedPlace } from './relayClient';
 
 const PING_MS = 45_000;
 const DEAD_MS = 100_000;        // two pings unanswered
+const PROBE_MS = 8_000;         // back in signal or on screen: an answer must come this fast
 const CONNECT_TIMEOUT_MS = 15_000;
 const MAX_RETRY_MS = 60_000;
 const RE_EMIT_MS = 30_000;      // so "last seen" still ages when nobody sends anything
@@ -16,6 +17,9 @@ const RECEIPT_MS = 5_000;
 export interface LiveHandlers {
   hello: () => object;          // first message: who I am and which clips I already have
   onMembers: (members: RelayMember[]) => void;
+  onPeople: (people: Person[]) => void;
+  onPlace: (place: SharedPlace | null, live: boolean) => void;
+  onNotes: (notes: Note[], cursor: number) => void;
   onVoices: (voices: IncomingVoice[], cursor: number) => void;
 }
 
@@ -25,13 +29,17 @@ let _ready = false;             // got the group's positions on this connection
 let _openedAt = 0;
 let _heardAt = 0;
 let _pingedAt = 0;
+let _probedAt = 0;              // 0 = not waiting for an answer
 let _emittedAt = 0;
 let _retryMs = 0;
 let _retryAt = 0;
 let _members = new Map<string, RelayMember>();
+let _people = new Map<string, Person>();
 let _looking: string[] = [];
+/** false: no answer. heard false: the relay has it, but it didn't reach the friend it was for (not connected, or an older relay). */
+export type Receipt = false | { heard: boolean };
 let _receiptId = 0;
-const _receipts = new Map<number, (ok: boolean) => void>();
+const _receipts = new Map<number, (got: Receipt) => void>();
 
 export const isLive = (): boolean => _ready;
 
@@ -40,6 +48,8 @@ export const isWatched = (): boolean => _looking.some((id) => id !== _room?.user
 
 export function openLive(roomId: string, userId: string, handlers: LiveHandlers): void {
   closeLive();
+  _members = new Map(); // nobody from an earlier ride
+  _people = new Map();
   _room = { id: roomId, userId, handlers };
   connect();
 }
@@ -67,11 +77,11 @@ export function sendPosition(me: RelayMember, message: object): boolean {
   return true;
 }
 
-/** Resolves true once the relay confirms it has the message. */
-export function sendLiveConfirmed(message: object): Promise<boolean> {
+/** Resolves once the relay confirms it has the message. */
+export function sendLiveConfirmed(message: object): Promise<Receipt> {
   const n = ++_receiptId;
   return new Promise((resolve) => {
-    const done = (ok: boolean) => { clearTimeout(timer); _receipts.delete(n); resolve(ok); };
+    const done = (got: Receipt) => { clearTimeout(timer); _receipts.delete(n); resolve(got); };
     const timer = setTimeout(() => done(false), RECEIPT_MS);
     _receipts.set(n, done);
     if (!sendLive({ ...message, n })) done(false);
@@ -88,8 +98,21 @@ export function tickLive(): void {
   }
   if (!_ready ? now - _openedAt > CONNECT_TIMEOUT_MS : now - _heardAt > DEAD_MS) { lost(); return; }
   if (!_ready) return;
+  if (_probedAt && now - _probedAt >= PROBE_MS) { lost(); return; }
   if (now - _pingedAt >= PING_MS) { _pingedAt = now; _ws.send('ping'); }
+  // Only while connected: when it's down, plain requests bring newer lists than this one
   if (now - _emittedAt >= RE_EMIT_MS) emit();
+}
+
+/** The connection may have died unnoticed (sends still seem to work): find out now, not in 100 s. */
+function probe(): void {
+  _retryAt = 0; // nor sit out the retry delay
+  if (_ready && !_probedAt) {
+    _probedAt = _pingedAt = Date.now();
+    _ws?.send('ping');
+    setTimeout(tickLive, PROBE_MS);
+  }
+  tickLive();
 }
 
 function connect(): void {
@@ -107,6 +130,7 @@ function drop(): void {
   const ws = _ws;
   _ws = null;
   _ready = false;
+  _probedAt = 0;
   _looking = [];
   for (const done of [..._receipts.values()]) done(false);
   ws?.close();
@@ -125,6 +149,7 @@ function emit(): void {
 
 function receive(text: string): void {
   _heardAt = Date.now();
+  _probedAt = 0;
   if (text === 'pong' || !_room) return;
   const msg = JSON.parse(text);
   // Relay clock → this phone's clock
@@ -132,22 +157,35 @@ function receive(text: string): void {
   switch (msg.t) {
     case 'all':
       _members = new Map((msg.members as RelayMember[]).map((m) => [m.id, local(m, msg.now)]));
+      _people = new Map(((msg.people ?? []) as Person[]).map((p) => [p.id, p]));
+      _room.handlers.onPeople([..._people.values()]);
       _ready = true;
       _retryMs = 0;
       emit();
+      if (!_room) return; // that list ended the meet-up
+      _room.handlers.onPlace(msg.place ?? null, false);
+      _room.handlers.onNotes(msg.notes ?? [], msg.cursor);
       _room.handlers.onVoices(msg.voices, msg.cursor);
       break;
     case 'member':
       _members.set(msg.m.id, local(msg.m, msg.now));
       if (_ready) emit();
       break;
+    case 'person':
+      _people.set(msg.p.id, msg.p);
+      if (msg.p.st === 'left') _members.delete(msg.p.id);
+      _room.handlers.onPeople([..._people.values()]);
+      if (_ready) emit();
+      break;
+    case 'place': _room.handlers.onPlace(msg.p, true); break;
+    case 'note': _room.handlers.onNotes([msg.n], msg.n.ts); break;
     case 'voice': _room.handlers.onVoices([msg.v], msg.v.ts); break;
     case 'eyes': _looking = msg.ids; break;
-    case 'ok': _receipts.get(msg.n)?.(true); break;
+    case 'ok': _receipts.get(msg.n)?.({ heard: msg.heard === true }); break;
   }
 }
 
 if (typeof window !== 'undefined') {
-  // Signal is back: don't sit out the retry delay
-  window.addEventListener('online', () => { _retryAt = 0; tickLive(); });
+  window.addEventListener('online', probe);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') probe(); });
 }

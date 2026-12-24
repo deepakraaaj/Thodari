@@ -11,12 +11,15 @@ import { TrackFriendScreen } from './screens/TrackFriendScreen';
 import { ActiveRideScreen } from './screens/ActiveRideScreen';
 import { PostRideScreen } from './screens/PostRideScreen';
 import { DestinationScreen } from './screens/DestinationScreen';
+import { StopsScreen } from './screens/StopsScreen';
 import { HowItWorksScreen } from './screens/HowItWorksScreen';
 import { TripScreen } from './screens/TripScreen';
 import { Loading } from './components/Loading';
 import { MetSheet } from './components/trip/MetSheet';
+import { RideGate } from './components/ride/RideGate';
 import { WakeOverlay } from './components/trip/WakeOverlay';
 import { useSoloAlarmTracking } from './hooks/useSoloAlarmTracking';
+import { useLockedTalkSetup } from './services/lockedTalk';
 import { useRideTracking } from './hooks/useRideTracking';
 
 /** Screens that need a profile send first-timers through onboarding (keeping any invite code). */
@@ -49,6 +52,24 @@ function useInviteLinks() {
   }, []);
 }
 
+/** Android's Back: closes an open sheet, else goes back a screen; from a first screen or a ride, leaves the app running. */
+function useBackButton() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const backRef = useRef<(canGoBack: boolean) => void>(() => {});
+  backRef.current = (canGoBack) => {
+    if (document.querySelector('.gt-sheet-backdrop')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    else if (['/', '/welcome', '/active-ride'].includes(pathname)) CapApp.minimizeApp();
+    else if (canGoBack) navigate(-1);
+    else navigate('/', { replace: true });
+  };
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    const sub = CapApp.addListener('backButton', (e) => backRef.current(e.canGoBack));
+    return () => { sub.then((h) => h.remove()); };
+  }, []);
+}
+
 /** The opening screen never stands between someone and a ride, a running alarm or an invite. */
 function opensQuietly(path: string, search: string) {
   const { activeRoom, destination } = useAppStore.getState();
@@ -61,7 +82,9 @@ export function App() {
   // An invite link that opened the app arrives a moment after start-up
   useEffect(() => { if (opensQuietly(location.pathname, location.search)) setLoading(false); }, [location]);
   useInviteLinks();
+  useBackButton();
   useSoloAlarmTracking();
+  useLockedTalkSetup();
   // Not while still inviting (/create) or once the ride is over (/post-ride)
   useRideTracking(!['/create', '/post-ride'].includes(location.pathname));
   return (
@@ -76,9 +99,11 @@ export function App() {
         <Route path="/active-ride" element={<NeedsUser><ActiveRideScreen /></NeedsUser>} />
         <Route path="/post-ride" element={<PostRideScreen />} />
         <Route path="/destination" element={<NeedsUser><DestinationScreen /></NeedsUser>} />
+        <Route path="/stops" element={<NeedsUser><StopsScreen /></NeedsUser>} />
         <Route path="/trip" element={<NeedsUser><TripScreen /></NeedsUser>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>}
+      {!loading && <RideGate />}
       <MetSheet />
       <WakeOverlay />
     </div>

@@ -11,6 +11,8 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 
@@ -33,6 +35,11 @@ public final class ArrivalAlarm {
     private static java.lang.ref.WeakReference<Activity> screen = new java.lang.ref.WeakReference<>(null);
     private static Vibrator vibrator;
     private static boolean ringing;
+    private static final long FIRST_WORDS_MS = 3_000, WORDS_EVERY_MS = 15_000, QUIET_MAX_MS = 10_000;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static Runnable talk;
+    private static final float MIN_VOLUME = 0.7f;
+    private static int volumeBefore = -1, volumeRaised; // -1: the phone's alarm volume was left alone
 
     private ArrivalAlarm() {}
 
@@ -40,12 +47,13 @@ public final class ArrivalAlarm {
 
     /**
      * action = the stop button's label ("I'm awake" for the wake-up alarm, "Leaving now" for a friend);
-     * tone = the R.raw sound to loop.
+     * tone = the R.raw sound to loop; speech = said over it every few seconds (null: tone only).
      */
-    static synchronized void start(Context ctx, String title, String body, String action, int tone) {
+    static synchronized void start(Context ctx, String title, String body, String action, int tone, String speech) {
         Context app = ctx.getApplicationContext();
-        stopSound();
+        stopSound(app);
         ringing = true;
+        raiseVolume(app);
 
         player = MediaPlayer.create(app, tone, new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -67,19 +75,76 @@ public final class ArrivalAlarm {
         }
 
         showNotification(app, title, body, action);
+        if (speech != null) talkOver(app, speech);
+    }
+
+    /** A phone whose alarm volume is low or 0 must still wake them. */
+    private static void raiseVolume(Context app) {
+        AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        int now = am.getStreamVolume(AudioManager.STREAM_ALARM);
+        int wanted = Math.round(am.getStreamMaxVolume(AudioManager.STREAM_ALARM) * MIN_VOLUME);
+        if (now >= wanted) return;
+        try {
+            am.setStreamVolume(AudioManager.STREAM_ALARM, wanted, 0);
+        } catch (SecurityException e) {
+            return; // Do Not Disturb forbids it: vibration and the notification still wake them
+        }
+        volumeBefore = now;
+        volumeRaised = am.getStreamVolume(AudioManager.STREAM_ALARM);
+    }
+
+    /** Back to the person's own level, unless they moved it while it rang. */
+    private static void restoreVolume(Context ctx) {
+        if (volumeBefore < 0) return;
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        try {
+            if (am.getStreamVolume(AudioManager.STREAM_ALARM) == volumeRaised) {
+                am.setStreamVolume(AudioManager.STREAM_ALARM, volumeBefore, 0);
+            }
+        } catch (SecurityException ignored) {}
+        volumeBefore = -1;
+    }
+
+    /** The tone goes quiet under the words, then comes back, even if the voice never says it's done. */
+    private static void talkOver(Context app, String speech) {
+        Runnable words = new Runnable() {
+            @Override
+            public void run() {
+                Speaker.say(app, speech, () -> {
+                    if (talk != this) return;
+                    volume(0.15f);
+                    MAIN.postDelayed(() -> { if (talk == this) volume(1f); }, QUIET_MAX_MS);
+                }, () -> {
+                    if (talk != this) return; // stopped, or another alarm took over
+                    volume(1f);
+                    MAIN.postDelayed(this, WORDS_EVERY_MS);
+                });
+            }
+        };
+        talk = words;
+        MAIN.postDelayed(words, FIRST_WORDS_MS);
+    }
+
+    private static synchronized void volume(float v) {
+        if (player != null) player.setVolume(v, v);
     }
 
     static void attach(Activity activity) { screen = new java.lang.ref.WeakReference<>(activity); }
 
     static synchronized void stop(Context ctx) {
         ringing = false;
-        stopSound();
+        stopSound(ctx);
         Activity a = screen.get();
         if (a != null) a.runOnUiThread(() -> applyLockScreenFlags(a, false));
         NotificationManagerCompat.from(ctx.getApplicationContext()).cancel(NOTIFICATION_ID);
     }
 
-    private static void stopSound() {
+    private static void stopSound(Context ctx) {
+        if (talk != null) {
+            MAIN.removeCallbacks(talk);
+            talk = null;
+            Speaker.stop();
+        }
         if (player != null) {
             try { player.stop(); } catch (IllegalStateException ignored) {}
             player.release();
@@ -89,6 +154,7 @@ public final class ArrivalAlarm {
             vibrator.cancel();
             vibrator = null;
         }
+        restoreVolume(ctx);
     }
 
     private static void showNotification(Context app, String title, String body, String action) {

@@ -9,16 +9,18 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { SeparationAlert } from '../components/awareness/SeparationAlert';
 import { PushToTalk } from '../components/communication/PushToTalk';
 import { RiderSheet } from '../components/ride/RiderSheet';
+import { PlaceCard } from '../components/ride/PlaceCard';
 import { RideSettingsSheet } from '../components/ride/RideSettingsSheet';
 import { FriendAlertSheet } from '../components/ride/FriendAlertSheet';
 import { Icon } from '../components/ui/Icon';
 import { AvatarStack } from '../components/ui/kit';
 import { haversineMeters, formatDistance } from '../utils/math';
 import { endRide, etaOf } from '../services/meetup';
+import { endTalk, talkTo, unlockToMap, useLockedTalk } from '../services/lockedTalk';
 import { shareInvite } from '../utils/invite';
+import { canAsk, describeRide } from '../utils/rideStatus';
+import { RemindButton } from '../components/ride/RideGate';
 import type { MemberLocation } from '../types';
-
-type Tone = 'ok' | 'slow' | 'warn' | 'idle';
 
 export function ActiveRideScreen() {
   const navigate = useNavigate();
@@ -28,11 +30,13 @@ export function ActiveRideScreen() {
   const isPaused = useAppStore((s) => s.isPaused);
   const destination = useAppStore((s) => s.destination);
   const friendWatch = useAppStore((s) => s.friendWatch);
+  const people = useAppStore((s) => s.people);
   const meetPoint = useAppStore((s) => s.meetPoint);
   const [params, setParams] = useSearchParams();
   const { members } = useGroupState();
   const { stop, pause5Min, resume } = useRideLocation();
   useRideStats();
+  const lockedTalk = useLockedTalk((s) => s.on);
 
   // ?sheet=friends: back from pinning the meeting point on the map
   const [sheet, setSheet] = useState<'riders' | 'settings' | 'friends' | null>(params.get('sheet') === 'friends' ? 'friends' : null);
@@ -60,7 +64,16 @@ export function ActiveRideScreen() {
 
   const others = members.filter((m) => m.userId !== user.id);
   const mine = members.find((m) => m.userId === user.id);
-  const status = describe(others, myPosition, isPaused, mine?.status === 'separated', !meetPoint);
+  const friends = people.filter((p) => p.id !== user.id);
+  const status = describeRide({
+    others, people: friends, me: myPosition, paused: isPaused, meAway: mine?.status === 'separated',
+    eta: (m) => (meetPoint ? '' : etaText(m)),
+  });
+  // Friends I can't see right now: a button to ask each where they are
+  const unseen = [
+    ...others.map((m) => ({ id: m.userId, name: m.displayName, m: m as MemberLocation | undefined })),
+    ...friends.filter((p) => !others.some((m) => m.userId === p.id)).map((p) => ({ id: p.id, name: p.name, m: undefined })),
+  ].filter(({ id, m }) => canAsk(friends.find((p) => p.id === id), m));
 
   const end = async () => {
     setSheet(null);
@@ -69,16 +82,26 @@ export function ActiveRideScreen() {
     navigate('/post-ride', { replace: true });
   };
 
-  const people = [
+  const faces = [
     { name: user.display_name, color: user.avatar_color },
     ...others.map((m) => ({ name: m.displayName, color: m.status === 'offline' ? '#B5BFBA' : m.avatarColor })),
   ];
 
   return (
-    <div className="ride">
+    <div className={`ride ${lockedTalk ? 'ride--locked' : ''}`}>
+      {lockedTalk && (
+        <div className="ride-cover">
+          <h1 className="gt-h1">Talk to {talkTo(people, user.id) ?? 'your group'}</h1>
+          <p className="gt-sub" style={{ marginTop: 8 }}>Hold the button and speak. Let go to send.</p>
+          <div className="ride-cover-actions">
+            <button className="gt-btn gt-btn--secondary" onClick={unlockToMap}>Unlock and open the map</button>
+            <button className="gt-btn gt-btn--ghost" onClick={endTalk}>Done</button>
+          </div>
+        </div>
+      )}
       <div className="ride-map">
         <ErrorBoundary fallback={<div className="ride-map-fallback">Map unavailable. Tracking and alerts still work.</div>}>
-          <MapView recenterSignal={recenter} onFollowChange={setFollowing} onMemberTap={() => setSheet('riders')} topInset={topInset} />
+          <MapView recenterSignal={recenter} onFollowChange={setFollowing} onMemberTap={() => setSheet('riders')} onStopTap={(i) => navigate(`/stops?i=${i}`)} topInset={topInset} />
         </ErrorBoundary>
       </div>
 
@@ -101,6 +124,8 @@ export function ActiveRideScreen() {
       </div>
 
       <div className="ride-chips">
+        <PlaceCard />
+        {unseen.slice(0, 2).map((p) => <RemindButton key={p.id} id={p.id} name={first({ displayName: p.name })} className="ride-wake" />)}
         {destination && !destination.rang && (
           <button className="ride-wake" onClick={() => setSheet('settings')}>
             <Icon name="alarm" size={16} weight="fill" />
@@ -116,9 +141,13 @@ export function ActiveRideScreen() {
           .filter((m) => friendWatch.friendIds.includes(m.userId) && (friendWatch.fired[m.userId] ?? 0) < friendWatch.breakpoints.length)
           .map((m) => {
             const target = meetPoint ?? myPosition;
+            const st = friends.find((p) => p.id === m.userId)?.st;
+            if (st === 'paused' || st === 'nogps') return null; // the status bar says so; this distance is old
             const staleMin = Math.floor((Date.now() - m.timestamp) / 60000);
+            const apart = target && haversineMeters(m.lat, m.lng, target.lat, target.lng);
             const text = staleMin >= 2 ? `last seen ${staleMin} min ago`
-              : target ? `${formatDistance(haversineMeters(m.lat, m.lng, target.lat, target.lng))} to ${meetPoint ? `meeting point${etaText(m)}` : 'you'}` : 'on the way';
+              : apart !== null && apart < BESIDE_M ? (meetPoint ? 'at the meeting point' : 'with you')
+              : apart !== null ? `${formatDistance(apart)} to ${meetPoint ? `meeting point${etaText(m)}` : 'you'}` : 'on the way';
             return (
               <button key={m.userId} className="ride-wake" onClick={() => setSheet('friends')}>
                 <Icon name="bell" size={16} weight="fill" /> {first(m)} · {text}
@@ -129,8 +158,8 @@ export function ActiveRideScreen() {
 
       <div className="ride-dock">
         <button className="ride-riders" onClick={() => setSheet('riders')} aria-label="See all riders">
-          <AvatarStack people={people} size={30} max={3} />
-          <span className="ride-riders-count">{people.length}</span>
+          <AvatarStack people={faces} size={30} max={3} />
+          <span className="ride-riders-count">{faces.length}</span>
         </button>
         <PushToTalk />
         <button
@@ -142,26 +171,30 @@ export function ActiveRideScreen() {
         </button>
       </div>
 
-      {sheet === 'riders' && <RiderSheet onClose={() => setSheet(null)} />}
-      {sheet === 'settings' && (
+      {!lockedTalk && sheet === 'riders' && <RiderSheet onClose={() => setSheet(null)} />}
+      {!lockedTalk && sheet === 'settings' && (
         <RideSettingsSheet onClose={() => setSheet(null)} onPause={pause5Min} onResume={resume} onEnd={end} onFriends={() => setSheet('friends')} />
       )}
-      {sheet === 'friends' && <FriendAlertSheet onClose={() => setSheet(null)} />}
+      {!lockedTalk && sheet === 'friends' && <FriendAlertSheet onClose={() => setSheet(null)} />}
 
       <style>{`
         .ride { position: relative; height: 100%; overflow: hidden; background: #EEF1EC; }
+        .ride-cover { position: absolute; inset: 0; z-index: 20; background: var(--gt-bg, #FAFAF7); text-align: center; padding: calc(var(--safe-top) + 72px) 22px 0; }
+        .ride-cover-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 32px; }
+        .ride--locked .ride-dock { z-index: 21; bottom: calc(var(--safe-bottom) + 90px); }
+        .ride--locked .ride-riders, .ride--locked .ride-recenter { visibility: hidden; }
         .ride-map { position: absolute; inset: 0; z-index: 0; }
         .ride-map-fallback { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center; font-weight: 600; color: var(--gt-mute); }
         .ride-top { position: absolute; z-index: 10; top: calc(var(--safe-top) + 12px); left: 14px; right: 14px; display: flex; gap: 10px; align-items: center; }
-        .ride-status { flex: 1; min-width: 0; min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 99px; background: #fff;
-          box-shadow: 0 6px 18px rgba(17, 32, 26, .16); font-weight: 700; font-size: 14.5px; text-align: left; transition: transform .1s; }
+        .ride-status { flex: 1; min-width: 0; min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 5px 16px; border-radius: 23px; background: #fff;
+          box-shadow: 0 6px 18px rgba(17, 32, 26, .16); font-weight: 700; font-size: 14.5px; line-height: 1.3; text-align: left; transition: transform .1s; }
         .ride-status:active { transform: scale(.98); }
         .ride-status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--gt-em); box-shadow: 0 0 0 4px var(--gt-em-soft); }
         .ride-status--slow .ride-status-dot { background: var(--gt-sun); box-shadow: 0 0 0 4px var(--gt-sun-soft); }
         .ride-status--warn { background: var(--gt-warn); color: #fff; }
         .ride-status--warn .ride-status-dot { background: #fff; box-shadow: 0 0 0 4px rgba(255,255,255,.3); animation: gt-pulse-dot 1.2s ease-in-out infinite; }
         .ride-status--idle .ride-status-dot { background: var(--gt-faint); box-shadow: 0 0 0 4px var(--gt-line); }
-        .ride-status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ride-status-text { flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
         .ride-status-action { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--gt-em-d); white-space: nowrap; }
         @keyframes gt-pulse-dot { 50% { transform: scale(.7); } }
         .ride-alert { position: absolute; z-index: 9; top: calc(var(--safe-top) + 70px); left: 12px; right: 12px; display: flex; justify-content: center; pointer-events: none; }
@@ -174,38 +207,16 @@ export function ActiveRideScreen() {
         .ride-recenter { justify-self: end; margin-bottom: 22px; }
         .ride-recenter--on { color: var(--gt-mute); }
         .ride-chips { position: absolute; z-index: 10; left: 14px; right: 14px; bottom: calc(var(--safe-bottom) + 132px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-        .ride-wake { pointer-events: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px;
-          padding: 8px 14px; border-radius: 99px; background: var(--gt-ink); color: #fff; font-weight: 700; font-size: 13.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(17,32,26,.22); }
+        .ride-wake { pointer-events: auto; max-width: 100%; min-height: 44px; overflow-wrap: anywhere; text-align: left; line-height: 1.3; display: inline-flex; align-items: center; gap: 6px;
+          padding: 6px 16px; border-radius: 22px; background: var(--gt-ink); color: #fff; font-weight: 700; font-size: 13.5px; box-shadow: 0 6px 18px rgba(17,32,26,.22); }
         .ride-wake--cta { padding: 12px 18px; font-size: 15px; }
-        .ride-wake svg { color: var(--gt-sun); }
+        .ride-wake svg { color: var(--gt-sun); flex-shrink: 0; }
         .ride .ptt-label { background: rgba(255,255,255,.92); padding: 3px 10px; border-radius: 99px; }
       `}</style>
     </div>
   );
 }
 
-function describe(others: MemberLocation[], me: { lat: number; lng: number } | null, paused: boolean, meAway: boolean, toMe: boolean): { tone: Tone; text: string; action?: string } {
-  if (paused) return { tone: 'idle', text: 'Sharing paused for 5 min' };
-  if (others.length === 0) return { tone: 'idle', text: 'Waiting for your group', action: 'Invite' };
-
-  const away = (m: MemberLocation) => (me ? ` is ${formatDistance(haversineMeters(me.lat, me.lng, m.lat, m.lng))} away` : ' got separated');
-  const separated = others.filter((m) => m.status === 'separated');
-  if (separated.length === 1) return { tone: 'warn', text: `${first(separated[0])}${away(separated[0])}` };
-  if (meAway && others.filter((m) => m.status === 'together').length >= 2) return { tone: 'warn', text: "You're away from the group" };
-  if (separated.length > 1) return { tone: 'warn', text: `${separated.length} riders are away from the group` };
-
-  const slow = others.filter((m) => m.status === 'slow');
-  if (slow.length === 1) return { tone: 'slow', text: `${first(slow[0])} is falling behind` };
-  if (slow.length > 1) return { tone: 'slow', text: `${slow.length} riders are falling behind` };
-
-  const coming = others.filter((m) => m.status === 'coming');
-  if (coming.length === 1) return { tone: 'ok', text: `${first(coming[0])} is ${me ? `${formatDistance(haversineMeters(me.lat, me.lng, coming[0].lat, coming[0].lng))} away${toMe ? etaText(coming[0]) : ''}` : 'on the way'}` };
-  if (coming.length > 1) return { tone: 'ok', text: `${coming.length} riders on the way` };
-
-  const live = others.filter((m) => m.status !== 'offline');
-  if (live.length === 0) return { tone: 'idle', text: 'Your group has no signal right now' };
-  return { tone: 'ok', text: live.length === 1 ? `You and ${first(live[0])} are together` : `All ${live.length + 1} of you together` };
-}
-
+const BESIDE_M = 20; // GPS can't measure less: they're here
 const etaText = (m: MemberLocation) => { const min = etaOf(m); return min ? ` · about ${min} min` : ''; };
-const first = (m: MemberLocation) => m.displayName.split(' ')[0];
+const first = (m: { displayName: string }) => m.displayName.split(' ')[0];

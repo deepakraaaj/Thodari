@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { onVoices, sendVoice } from '../../services/locationBroadcast';
 import { MAX_CLIP_SECONDS, enqueue, onPlayingChange, startRecording, stopRecording } from '../../services/pushToTalk';
-import { holdVoices, takeHeldVoices } from '../../services/heldVoices';
-import { RidePermissions } from '../../services/ridePermissions';
+import { takeHeldVoices } from '../../services/heldVoices';
+import { voicesWhileHidden } from '../../services/lockedVoice';
 import { triggerHaptic } from '../../services/hapticFeedback';
 import { useAppStore } from '../../stores/appStore';
+import { isAssistiveClick, isAssistivePress } from '../../utils/assistive';
 import type { IncomingVoice } from '../../services/relayClient';
 import { Icon } from '../ui/Icon';
 
 type State = 'idle' | 'recording' | 'sending' | 'sent' | 'error';
-
-const VOICE_NOTIFICATION_ID = 7303;
 
 /** Hold-to-talk button + "who's talking" pill. Clips arrive over the live connection. */
 export function PushToTalk() {
@@ -21,7 +19,17 @@ export function PushToTalk() {
   const [error, setError] = useState('');
   const [talking, setTalking] = useState<IncomingVoice | null>(null);
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
-  const pressed = useRef(false);              // finger still down (mic start is async)
+  const pressed = useRef(false);              // still wanted (mic start is async)
+  const held = useRef(false);                 // a finger is on the button
+  const starting = useRef(false);             // waiting for the mic, or its permission popup
+  const [toggled, setToggled] = useState(false); // started by a screen reader's click, not held
+
+  const stopTick = () => { if (tick.current) clearInterval(tick.current); tick.current = null; };
+  useEffect(() => () => { // leaving the map: nothing keeps recording or counting
+    pressed.current = false;
+    stopTick();
+    stopRecording().catch(() => {});
+  }, []);
 
   // Incoming clips
   useEffect(() => {
@@ -29,16 +37,7 @@ export function PushToTalk() {
     onPlayingChange(setTalking);
     const unsubscribe = onVoices((clips) => {
       if (document.visibilityState === 'hidden') {
-        holdVoices(roomId, clips);
-        if (Capacitor.getPlatform() === 'android') {
-          const names = [...new Set(clips.map((c) => c.name))].join(', ');
-          RidePermissions.notifyAlert({
-            id: VOICE_NOTIFICATION_ID,
-            title: `${names} sent a voice message`,
-            body: 'Open Thodari to listen',
-            tone: 'voice', style: useAppStore.getState().toneStyle,
-          }).catch(() => {});
-        }
+        void voicesWhileHidden(roomId, clips);
         return;
       }
       enqueue(clips);
@@ -55,8 +54,7 @@ export function PushToTalk() {
   }, [roomId]);
 
   const finish = async () => {
-    if (tick.current) clearInterval(tick.current);
-    tick.current = null;
+    stopTick();
     const clip = await stopRecording();
     if (!clip || !roomId) { setState('idle'); return; }
     setState('sending');
@@ -75,27 +73,51 @@ export function PushToTalk() {
   const begin = async () => {
     if (state === 'recording' || state === 'sending') return;
     pressed.current = true;
+    if (starting.current) return; // pressed again before the mic was ready: the first press carries on
+    starting.current = true;
     try {
       await startRecording(finish);
       if (!pressed.current) { await stopRecording(); return; } // let go before the mic was ready
       setSeconds(0);
       setState('recording');
       triggerHaptic('allGood').catch(() => {});
+      stopTick();
       tick.current = setInterval(() => setSeconds((s) => s + 1), 1000);
     } catch {
       setError('Allow the microphone to talk to your group');
       setState('error');
       setTimeout(() => setState('idle'), 2500);
+    } finally {
+      starting.current = false;
     }
   };
 
+  const press = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (isAssistivePress(e)) return; // its click follows
+    e.currentTarget.setPointerCapture(e.pointerId);
+    held.current = true;
+    setToggled(false);
+    begin();
+  };
+
   const release = () => {
+    if (!held.current) return;
+    held.current = false;
     pressed.current = false;
     if (state === 'recording') finish();
   };
 
+  /** A screen reader can't hold: one click starts, the next sends. A finger's own click is ignored. */
+  const click = (e: React.MouseEvent) => {
+    if (held.current || !isAssistiveClick(e)) return;
+    if (state === 'recording') { finish(); return; }
+    setToggled(true);
+    begin();
+  };
+
   const hint =
-    state === 'recording' ? `${MAX_CLIP_SECONDS - seconds}s left · release to send`
+    state === 'recording' && toggled ? 'Recording. Tap again to send'
+    : state === 'recording' ? `${MAX_CLIP_SECONDS - seconds}s left · release to send`
     : state === 'sending' ? 'Sending…'
     : state === 'sent' ? 'Sent to the group'
     : state === 'error' ? error
@@ -114,11 +136,12 @@ export function PushToTalk() {
       )}
       <button
         className={`ptt-btn ptt-btn--${state}`}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); begin(); }}
+        onPointerDown={press}
         onPointerUp={release}
         onPointerCancel={release}
+        onClick={click}
         onContextMenu={(e) => e.preventDefault()}
-        aria-label="Hold to talk to your group"
+        aria-label={state === 'recording' ? 'Stop and send' : 'Talk to your group'}
       >
         {state === 'recording' && <span className="ptt-ring" />}
         {state === 'sent' ? <Icon name="check" size={32} /> : <Icon name="mic" size={32} weight="fill" />}

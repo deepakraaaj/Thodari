@@ -10,3 +10,15 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# Per IP address, counted at each Cloudflare location. Strict: creating and looking up codes
+# (guessing). Generous: /sync and /live, because phones on one mobile network can share an address.
+[[ratelimits]]
+name = "LOOKUPS"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "TRAFFIC"
+namespace_id = "1002"
+simple = { limit = 600, period = 60 }

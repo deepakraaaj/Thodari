@@ -19,6 +19,7 @@ const Native = registerPlugin<{
   open(o: { url: string; id: number }): Promise<void>;
   send(o: { text: string }): Promise<void>;
   close(o: { done?: boolean }): Promise<void>;
+  keepTicking(o: { on: boolean }): Promise<void>;
   addListener(event: 'open' | 'message' | 'close', fn: (e: SocketEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: 'tick', fn: () => void): Promise<PluginListenerHandle>;
 }>('LiveSocket');
@@ -36,7 +37,7 @@ if (isNative) {
   Native.addListener('tick', () => _onTick());
 }
 
-/** Runs every 10 s during a ride, even with the page frozen. (No-op off Android: timers do it.) */
+/** Runs every 10 s during a ride (30 s if only keepTicking), even with the page frozen. (No-op off Android: timers do it.) */
 export function onNativeTick(fn: () => void): void {
   _onTick = fn;
 }
@@ -62,7 +63,12 @@ export function openSocket(url: string, events: SocketEvents): Socket {
   };
 }
 
-/** The ride is over: stop the native ticks. */
+/** Native ticks without a ride too, for a wake-up trip. Repeating it is harmless; a ride's ticks don't depend on it. */
+export function keepTicking(on: boolean): void {
+  if (isNative) Native.keepTicking({ on }).catch(() => {});
+}
+
+/** The ride is over: stop the native ticks, unless keepTicking is on. */
 export function endSocket(): void {
   if (isNative) Native.close({ done: true }).catch(() => {});
 }

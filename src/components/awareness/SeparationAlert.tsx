@@ -6,6 +6,7 @@ import { speak } from '../../services/voiceControl';
 import { RidePermissions } from '../../services/ridePermissions';
 import { motionOf, navigateTo, placeName, relativeTo } from '../../services/whereabouts';
 import { haversineMeters } from '../../utils/math';
+import { stepSeparation } from '../../utils/separation';
 import { useAppStore } from '../../stores/appStore';
 import type { MemberLocation } from '../../types';
 import { Icon } from '../ui/Icon';
@@ -25,7 +26,7 @@ const initials = (name: string) =>
  * Screen on: card + haptic/voice. Locked: high-priority notification.
  */
 export function SeparationAlert() {
-  const { members, separatedMembers, suppressVisual, context } = useGroupState();
+  const { members, suppressVisual, context } = useGroupState();
   const { fire }        = useHaptics();
   const myPosition      = useAppStore((s) => s.myPosition);
   const myId            = useAppStore((s) => s.user?.id);
@@ -33,59 +34,50 @@ export function SeparationAlert() {
   const isAlertsMuted   = useAppStore((s) => s.isAlertsMuted);
 
   const [focus, setFocus] = useState<Focus | null>(null);
-  const prevIds = useRef<Set<string>>(new Set());
+  const announced = useRef<Set<string>>(new Set()); // separated, and not seen back yet
 
   const announce = (title: string, body: string, separated: boolean) => {
-    if (isAlertsMuted || alertPreference === 'silent') return;
+    if (isAlertsMuted) return;
     if (document.visibilityState === 'hidden' && Capacitor.getPlatform() === 'android') {
       RidePermissions.notifyAlert({ title, body }).catch(() => {});
       return;
     }
+    if (alertPreference === 'silent') return; // the card is enough while they're looking
     fire(separated ? 'separated' : 'allGood');
     if (alertPreference === 'voice') speak(`${title}. ${body}`);
   };
 
-  const separatedKey = separatedMembers.map((m) => m.userId).sort().join(',');
+  const statusKey = members.map((m) => `${m.userId}:${m.status}`).sort().join(',');
 
   useEffect(() => {
-    const ids = new Set(separatedMembers.map((m) => m.userId));
-    const newly = separatedMembers.filter((m) => !prevIds.current.has(m.userId));
-    const hadAny = prevIds.current.size > 0;
-    prevIds.current = ids;
+    const step = stepSeparation(announced.current, members);
+    announced.current = step.announced;
+    if (step.allClear) { setFocus(null); announce('Group together', 'Everyone is back together.', false); return; }
+    if (step.newly.length === 0) return;
 
-    if (ids.size === 0) {
-      setFocus(null);
-      if (hadAny) announce('Group together', 'Everyone is back together.', false);
-      return;
-    }
-    if (newly.length === 0) return;
-
-    const others = newly.filter((m) => m.userId !== myId);
+    const others = step.newly.filter((m) => m.userId !== myId);
     const aboutMe = others.length === 0;
     const target = aboutMe ? nearestTo(myPosition, members, myId) : others[0];
-    if (!target) return;
+    if (!target) { if (myId) announced.current.delete(myId); return; } // no one to point to yet: try again
 
-    let cancelled = false;
-    (async () => {
-      const place = await placeName(target.lat, target.lng);
-      if (cancelled) return;
-      setFocus({ userId: target.userId, aboutMe, place });
-
-      const where = [relativeTo(myPosition, target), motionOf(target), place && `near ${place}`]
-        .filter(Boolean).join(', ');
-      const more = others.length > 1 ? ` (+${others.length - 1} more)` : '';
-      announce(
-        aboutMe ? "You're away from the group" : `${target.displayName} got separated${more}`,
-        aboutMe ? `Nearest is ${target.displayName}: ${where}.` : `${where}.`,
-        true
-      );
-    })();
-    return () => { cancelled = true; };
-  }, [separatedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const card: Focus = { userId: target.userId, aboutMe, place: null };
+    setFocus(card);
+    const where = [relativeTo(myPosition, target), motionOf(target)].filter(Boolean).join(', ');
+    const more = others.length > 1 ? ` (+${others.length - 1} more)` : '';
+    announce(
+      aboutMe ? "You're away from the group" : `${target.displayName} got separated${more}`,
+      aboutMe ? `Nearest is ${target.displayName}: ${where}.` : where ? `${where}.` : 'Open the map to see where.',
+      true
+    );
+    // The place can take seconds to look up: the alert doesn't wait for it
+    placeName(target.lat, target.lng).then((place) => setFocus((f) => (f === card ? { ...card, place } : f)));
+  }, [statusKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live values: distance and motion refresh on every sync while the card is up.
   const member = focus && members.find((m) => m.userId === focus.userId);
-  if (!focus || !member || suppressVisual) return null;
+  // Out of sight (no signal, paused, left) or back: the status bar says which
+  const away = focus && members.find((m) => m.userId === (focus.aboutMe ? myId : focus.userId))?.status === 'separated';
+  if (!focus || !member || !away || suppressVisual) return null;
 
   const walking = context === 'trekking' || context === 'pilgrimage' || context === 'family' || context === 'tour_guide';
   const motion = motionOf(member);

@@ -56,8 +56,56 @@ export interface IncomingVoice extends VoiceClip {
   ts: number;
 }
 
+/** My alarm for a friend: `m` metres from me (from: null) or a place; m 0 = when they reach it. */
+export interface Ring { m: number; from: string | null }
+
+/** Someone in the ride, whether or not their position is known. Missing for 0.1.9 and older. */
+export interface Person {
+  id: string;
+  name: string;
+  color: string;
+  st: 'on' | 'paused' | 'nogps' | 'left' | 'unknown'; // unknown: an older app that doesn't say; go by their position
+  rings: Record<string, Ring>; // friend id → that person's alarm for them
+  ts: number;
+}
+
+/** Where the whole ride is going. */
+export interface SharedPlace {
+  id: string;
+  lat: number;
+  lng: number;
+  name: string | null;
+  by: string;
+  byName: string;
+  reached: string[]; // ids of those who have got there
+  ts: number;
+}
+export type OutgoingPlace = Pick<SharedPlace, 'id' | 'lat' | 'lng' | 'name'>;
+
+export interface OutgoingNote {
+  cid: string; // so a resend isn't announced twice
+  kind: 'reached' | 'nudge';
+  place?: string;
+  at?: string;     // the shared place's id
+  quiet?: boolean; // I was already there: count me, don't announce it
+  to?: string;
+}
+
+export interface Note {
+  cid: string;
+  kind: 'reached' | 'nudge';
+  from: string;
+  name: string;
+  place: string | null;
+  ts: number;
+}
+
 export interface SyncResult {
   members: RelayMember[];
+  people: Person[];
+  notes: Note[];
+  place: SharedPlace | null;
+  heard: boolean; // false: the friend I reminded isn't connected, or the relay can't remind
   voices: IncomingVoice[];
   cursor: number; // pass back as `since` to get only newer clips
 }
@@ -104,13 +152,18 @@ export async function getRoom(code: string): Promise<RoomMeta | null> {
  * device's clock) and clips from others newer than `since`.
  */
 export async function syncRoom(
-  code: string, user: SyncUser, loc: SyncLoc | null, since: number | null, voice?: VoiceClip
+  code: string, user: SyncUser, loc: SyncLoc | null, since: number | null,
+  more: { voice?: VoiceClip; note?: OutgoingNote; place?: OutgoingPlace | null; st?: Person['st']; rings?: Person['rings'] }
 ): Promise<SyncResult> {
-  const { status, body } = await request('POST', `/rooms/${code}/sync`, { user, loc, since, voice });
+  const { status, body } = await request('POST', `/rooms/${code}/sync`, { user, loc, since, ...more });
   if (status !== 200) throw new Error(body?.error ?? `Sync failed (${status})`);
   const skew = Date.now() - (body.now as number);
   return {
     members: (body.members as RelayMember[]).map((m) => ({ ...m, ts: m.ts + skew })),
+    people: (body.people as Person[] | undefined) ?? [],
+    notes: (body.notes as Note[] | undefined) ?? [],
+    place: (body.place as SharedPlace | null | undefined) ?? null,
+    heard: body.heard === true,
     voices: (body.voices as IncomingVoice[] | undefined) ?? [],
     cursor: body.cursor as number,
   };

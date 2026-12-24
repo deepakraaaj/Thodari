@@ -17,33 +17,33 @@ export function PostRideScreen() {
   const navigate = useNavigate();
   const ride = useAppStore((s) => s.lastRide);
 
-  // The ride is over: don't reopen it on next launch
-  useEffect(() => useAppStore.setState({ activeRoom: null, rideStats: null }), []);
+  // The ride is over: don't reopen it on next launch, or carry its alerts into the next one
+  useEffect(() => useAppStore.getState().resetRideState(), []);
 
-  const done = () => {
-    useAppStore.getState().resetRideState();
-    navigate('/', { replace: true });
-  };
+  const done = () => navigate('/', { replace: true });
 
   if (!ride) return <Navigate to="/" replace />;
 
   const activity = ACTIVITIES[ride.context] ?? ACTIVITIES.biker;
   const regrouped = ride.alerts === 0;
+  const { meetup } = ride;
   const stats: { icon: IconName; value: string; label: string }[] = [
     { icon: 'timer', value: duration(ride.endedAt - ride.startedAt), label: 'Time out' },
     { icon: 'path', value: formatDistance(ride.distanceM), label: 'You covered' },
-    { icon: 'users-three', value: String(ride.maxRiders), label: ride.maxRiders === 1 ? 'Rider' : 'Riders' },
-    { icon: 'bell', value: String(ride.alerts), label: ride.alerts === 1 ? 'Regroup alert' : 'Regroup alerts' },
+    ...(meetup ? [] : [{ icon: 'users-three' as const, value: String(ride.maxRiders), label: ride.maxRiders === 1 ? 'Rider' : 'Riders' },
+    { icon: 'bell' as const, value: String(ride.alerts), label: ride.alerts === 1 ? 'Regroup alert' : 'Regroup alerts' }]),
   ];
 
   return (
     <div className="screen">
       <div className="screen-fill" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', paddingTop: 24 }}>
         <div className="pr-halo gt-pop"><Mascot size={110} mood="cheer" className="gt-bob" /></div>
-        <p className="gt-label" style={{ marginTop: 18 }}>{activity.label} complete</p>
-        <h1 className="gt-h1" style={{ marginTop: 6 }}>{ride.name}</h1>
+        <p className="gt-label" style={{ marginTop: 18 }}>{meetup ? 'Sharing stopped' : `${activity.label} complete`}</p>
+        <h1 className="gt-h1" style={{ marginTop: 6 }}>{!meetup ? ride.name : meetup.met ? `You met ${meetup.friend}` : `You and ${meetup.friend}`}</h1>
         <p className="gt-sub" style={{ marginTop: 8, maxWidth: 300 }}>
-          {ride.maxRiders <= 1
+          {meetup
+            ? `You and ${meetup.friend} can't see each other any more.`
+            : ride.maxRiders <= 1
             ? 'Next time, share the code so your group can ride with you.'
             : regrouped
               ? 'Nobody got left behind. Smooth ride.'

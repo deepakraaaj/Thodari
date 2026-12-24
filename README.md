@@ -17,7 +17,9 @@ Thodari is Tamil for "follow along". See your whole group on one map, and know t
 
 Thodari is for groups on the move: bike rides, treks, road trips in more than one car, family outings, pilgrimages and tour groups.
 
-- **Track a friend.** Tap once, send the link, and see your friend coming with a rough arrival time. Your phone rings when they're close, and sharing stops by itself a few minutes after you've met.
+- **Meet a friend.** Tap once, send the link, and you both see each other on one map, with a rough arrival time. Your phone rings when they're close, and sharing stops by itself a few minutes after you've met.
+- **Who sees who.** Sharing always goes both ways, and location must be on to be in a ride. The app shows who paused, who left, whose location is off, and whose phone will ring.
+- **Where are we going?** Pick one place for everyone. The map shows how far each person still has, and all phones say out loud who has reached, and when everyone has.
 - **One code, no sign-up.** Start a ride and share a 6-letter code. Friends enter it and appear on the map. No account and no phone number.
 - **Alerts that say where.** When someone drifts too far from the nearest rider, everyone hears who it is, the street they are on, how far away they are and which direction. It works with the phone locked.
 - **One tap to reach them.** "Navigate to Asha" opens directions to where they are standing right now.
@@ -53,7 +55,7 @@ The app is a preview build that you install yourself. It is not on the Play Stor
 
 - Your location is shared only with people who have your ride code, and only while a ride is on. Ending the ride stops sharing at once.
 - There are no accounts. Your name and colour stay on your phone and are sent along with your position.
-- Positions and voice notes live on the relay only briefly. Riders are forgotten after 12 hours of silence, and voice notes after 30 minutes. A voice note is only kept at all if someone in the ride isn't connected when you send it.
+- Positions and voice notes live on the relay only briefly. Riders are forgotten after 12 hours of silence, and voice notes after 30 minutes.
 
 ## How it works
 

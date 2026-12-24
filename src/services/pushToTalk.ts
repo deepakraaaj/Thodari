@@ -15,24 +15,42 @@ let stream: MediaStream | null = null;
 let chunks: Blob[] = [];
 let startedAt = 0;
 let autoStop: ReturnType<typeof setTimeout> | null = null;
+let starting: Promise<void> | null = null; // the microphone is being opened
+let cancelled = false;                     // let go before it opened
 
 /** Starts recording. Rejects if the microphone is unavailable or denied. */
 export async function startRecording(onAutoStop: () => void): Promise<void> {
   if (recorder) return;
-  stream = await navigator.mediaDevices.getUserMedia({
+  cancelled = false;
+  starting ??= open(onAutoStop).finally(() => { starting = null; });
+  return starting;
+}
+
+async function open(onAutoStop: () => void): Promise<void> {
+  const mic = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const mimeType = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m));
-  recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: BITRATE });
-  chunks = [];
-  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  recorder.start();
+  const release = () => mic.getTracks().forEach((t) => t.stop());
+  if (cancelled) { release(); return; }
+  try {
+    const mimeType = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m));
+    const rec = new MediaRecorder(mic, { mimeType, audioBitsPerSecond: BITRATE });
+    chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.start();
+    recorder = rec;
+    stream = mic;
+  } catch (err) {
+    release();
+    throw err;
+  }
   startedAt = Date.now();
   autoStop = setTimeout(onAutoStop, MAX_CLIP_SECONDS * 1000);
 }
 
 /** Stops recording. Resolves with the clip, or null if it was too short. */
 export function stopRecording(): Promise<VoiceClip | null> {
+  cancelled = true;
   const rec = recorder;
   if (!rec) return Promise.resolve(null);
   if (autoStop) clearTimeout(autoStop);

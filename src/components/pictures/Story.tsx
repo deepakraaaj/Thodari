@@ -137,7 +137,7 @@ function BusScene({ t, fit }: SceneProps) {
 }
 
 const SCENES = [
-  { Scene: memo(FriendScene), sky: '#E6EFDD', name: 'Track a friend', caption: "Watch a friend come to you. Your phone rings when they're close." },
+  { Scene: memo(FriendScene), sky: '#E6EFDD', name: 'Meet a friend', caption: "You both see each other on the map. Your phone rings when they're close." },
   { Scene: memo(GroupScene), sky: '#E6EFDD', name: 'Group ride', caption: 'Ride as a group. Get an alert if anyone falls behind.' },
   { Scene: memo(BusScene), sky: '#1B3644', name: 'Wake-up alarm', caption: 'Sleep on the bus. An alarm wakes you before your stop.' },
 ];
