@@ -48,7 +48,9 @@ export function filterFix(state: FilterState, fix: RawPosition): RawPosition | n
   if (poor) return restart(state, fix, acc);
 
   // Kalman step: uncertainty grows with time and speed, shrinks with each fix.
-  const q = Math.max(MIN_PROCESS_NOISE, fix.speed ?? 0);
+  // No speed from this phone: go by how far it moved beyond GPS wobble, or we'd fall far behind on a train.
+  const speed = fix.speed ?? Math.max(0, jump - acc) / (dtMs / 1000);
+  const q = Math.max(MIN_PROCESS_NOISE, speed);
   const variance = state.variance + (dtMs / 1000) * q * q;
   const k = variance / (variance + acc * acc);
 

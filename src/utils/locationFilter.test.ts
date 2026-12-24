@@ -35,3 +35,22 @@ test('an impossible jump between good fixes is still dropped', () => {
   filterFix(state, fix(0, 10, 0));
   expect(filterFix(state, fix(5000, 10, 2))).toBeNull();
 });
+
+const noSpeed = (m: number, accuracy: number, s: number) => ({ ...fix(m, accuracy, s), speed: null });
+
+test.each([[14, 10], [28, 10], [50, 10], [28, 30], [50, 30]])('a phone that reports no speed keeps up at %i m/s with %i m fixes', (v, accuracy) => {
+  const state = newFilterState();
+  for (let s = 0; s <= 60; s++) {
+    filterFix(state, noSpeed(v * s, accuracy, s));
+    expect(off(state.last!, v * s)).toBeLessThan(accuracy + v); // at most one fix behind
+  }
+});
+
+test('standing still without a speed, GPS wobble is still smoothed', () => {
+  const state = newFilterState();
+  const wobble = [0, 8, -7, 5, -9, 6, -4, 9, -8, 3];
+  for (let s = 0; s < 60; s++) {
+    filterFix(state, noSpeed(wobble[s % 10], 10, s));
+    if (s >= 10) expect(off(state.last!, 0)).toBeLessThan(5);
+  }
+});

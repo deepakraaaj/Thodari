@@ -1,11 +1,7 @@
 {
-  "version": "0.2.4",
+  "version": "0.2.5",
   "items": [
-    "Get a notification when there's a new version, and why to update",
-    "New versions show up right away",
-    "Updates install with one tap, and show what's new",
-    "Friends' voices play out loud on a locked phone",
-    "Talk from the lock screen during a ride",
-    "Your version and Check for updates: tap your picture"
+    "Alarms ring on time on phones whose GPS doesn't report speed",
+    "Your place on the map keeps up on fast buses and trains"
   ]
 }
